@@ -74,12 +74,16 @@ class PaperCopy {
     required this.placeName,
     required this.path,
     this.state = CopyState.same,
+    this.addedAt,
   });
 
   final PlaceKind kind;
   final String placeName;
   final String path;
   final CopyState state;
+
+  /// When the owner added it; null for the sample papers.
+  final DateTime? addedAt;
 }
 
 class Paper {

@@ -156,8 +156,32 @@ List<AlertItem> syncAlerts(List<DivergenceAlert> found) => [
     ),
 ];
 
-/// A paper the owner added through the Add flow, as a one-copy source.
-PaperSource sourceFromVault(VaultDoc v) {
+/// Where a copy is, from the place name it was saved with.
+PlaceKind placeKindOf(String location) {
+  final l = location.toLowerCase();
+  if (l.contains('phone')) return PlaceKind.phone;
+  if (l.contains('drive') || l.contains('cloud')) return PlaceKind.cloud;
+  return PlaceKind.laptop;
+}
+
+CopySnapshot _snapshot(VaultDoc v, {required bool original}) => CopySnapshot(
+  kind: placeKindOf(v.location),
+  placeName: v.location,
+  path: v.fileName ?? v.doc.id,
+  sha256: v.doc.id,
+  doc: v.doc,
+  original: original,
+  addedAt: v.addedAt,
+);
+
+/// Papers the owner added, each original with its copies.
+List<PaperSource> sourcesFromVault(List<VaultDoc> all) => [
+  for (final v in all)
+    if (!v.isDemo && v.copyOf == null) sourceFromVault(v, all: all),
+];
+
+/// One original the owner added, with any copies checked against it.
+PaperSource sourceFromVault(VaultDoc v, {List<VaultDoc> all = const []}) {
   final date = renewalDateOf(v.doc);
   return PaperSource(
     id: v.doc.id,
@@ -167,16 +191,23 @@ PaperSource sourceFromVault(VaultDoc v) {
         ? 'Saved as your original'
         : 'Renews ${date.day} ${_titleMonth(date.month)}',
     copies: [
-      CopySnapshot(
-        kind: PlaceKind.laptop,
-        placeName: v.location,
-        path: v.fileName ?? v.doc.id,
-        sha256: v.doc.id,
-        doc: v.doc,
-        original: true,
-      ),
+      _snapshot(v, original: true),
+      for (final c in all)
+        if (c.copyOf == v.doc.id) _snapshot(c, original: false),
     ],
   );
+}
+
+const _shortMonths = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// "4 Nov 2026, 9:12 pm".
+String friendlyDate(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '${d.day} ${_shortMonths[d.month - 1]} ${d.year}, $h:$m ${d.hour < 12 ? 'am' : 'pm'}';
 }
 
 String _titleMonth(int m) {

@@ -55,7 +55,7 @@ class _AuditScreenState extends State<AuditScreen> {
     final wide = Breakpoints.isWide(context);
     // The engine compares the papers in the vault, so the result follows the
     // purpose picked above.
-    final view = buildAuditView(Vault.docs.value, purposeFor(_purpose));
+    final view = buildAuditView(Vault.originals, purposeFor(_purpose));
     int count(Verdict v) => view.count(v);
 
     final purposes = Wrap(
@@ -499,7 +499,7 @@ class _FixStepsScreenState extends State<FixStepsScreen> {
   @override
   Widget build(BuildContext context) {
     final purpose = selectedPurpose;
-    final view = buildAuditView(Vault.docs.value, purposeFor(purpose));
+    final view = buildAuditView(Vault.originals, purposeFor(purpose));
     final todo = view.actionable;
     final done = todo.where((r) => doneSteps.contains(stepKey(r))).length;
     final firstOpen = todo.where((r) => !doneSteps.contains(stepKey(r)));

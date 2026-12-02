@@ -260,7 +260,7 @@ class _SyncCardState extends State<_SyncCard> {
     setState(() => _busy = true);
     try {
       await sync.setRelayUrl(_url.text);
-      final r = await sync.syncNow(Vault.docs.value);
+      final r = await sync.syncNow(Vault.originals);
       setState(() {
         _bad = r.alerts.isNotEmpty;
         _message = r.alerts.isEmpty

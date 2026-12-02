@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'ocr_service.dart';
+import 'sync_service.dart' show paperKey;
 import 'reminders.dart';
 import 'safety_center.dart';
 import 'vault.dart';
@@ -42,6 +43,9 @@ class IntakeDraft {
 
   /// The text came from OCR, so it is more likely to contain mistakes.
   bool fromScan = false;
+
+  /// Set when the owner says this file is a copy of a paper they have.
+  String? copyOf;
 }
 
 /// Build a draft from a file's bytes and its text. Pure, so it is testable.
@@ -79,9 +83,65 @@ class Intake {
   /// The paper being added, shared by the three Add screens.
   static final ValueNotifier<IntakeDraft?> current = ValueNotifier(null);
 
-  /// Let the owner pick a PDF or text file and read it. Returns null if
-  /// they cancelled.
-  static Future<IntakeDraft?> pickAndRead(DocType type) async {
+  /// The last paper saved, for the confirmation screen.
+  static VaultDoc? lastSaved;
+
+  /// Name for this device's copies.
+  static String get thisDevice =>
+      defaultTargetPlatform == TargetPlatform.android ? 'This phone' : 'This computer';
+
+  /// The owner's originals this file could be a copy of: same type, the one
+  /// with the same document number first, then by how alike the names are.
+  static List<VaultDoc> candidatesFor(IntakeDraft d) {
+    final key = paperKey(ExtractedDoc(id: '', type: d.type, fields: d.fields));
+    int score(VaultDoc v) {
+      if (paperKey(v.doc) == key) return 0;
+      final a = v.doc.fields['name'], b = d.fields['name'];
+      if (a == null || b == null || b.isEmpty) return 3;
+      return switch (compareNames(a, b).level) {
+        MatchLevel.equivalent => 1,
+        MatchLevel.likelyProblem => 2,
+        MatchLevel.blocking => 3,
+      };
+    }
+
+    final list = [
+      for (final v in Vault.originals)
+        if (!v.isDemo && v.doc.type == d.type) v,
+    ];
+    list.sort((x, y) => score(x).compareTo(score(y)));
+    return list;
+  }
+
+  /// The original to suggest: only one with the same document number.
+  static VaultDoc? likelyOriginal(IntakeDraft d) {
+    final key = paperKey(ExtractedDoc(id: '', type: d.type, fields: d.fields));
+    for (final v in candidatesFor(d)) {
+      if (paperKey(v.doc) == key) return v;
+    }
+    return null;
+  }
+
+  /// Compare a file with an original without saving anything.
+  static ChangeReport compareWith(VaultDoc original, IntakeDraft d) => compareVersions(
+    DocSnapshot(original.doc.id, original.doc),
+    DocSnapshot(
+      '${d.type.name}-${d.sha256.substring(0, 12)}',
+      ExtractedDoc(
+        id: original.doc.id,
+        type: d.type,
+        fields: {
+          for (final e in d.fields.entries)
+            if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+        },
+        text: d.text,
+      ),
+    ),
+  );
+
+  /// Let the owner pick a file and read it. Returns null if they cancelled.
+  /// [forAdd] makes it the paper being added; Check a file leaves that alone.
+  static Future<IntakeDraft?> pickAndRead(DocType type, {bool forAdd = true}) async {
     final f = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'txt', 'jpg', 'jpeg', 'png'],
@@ -91,7 +151,10 @@ class Intake {
     final ext = f.extension?.toLowerCase();
     final draft = await readBytes(type, f.name, ext ?? '', bytes, OcrEngine.forPlatform());
     draft.safety = SafetyLog.check(f.name, f.path, bytes, draft.text);
-    current.value = draft;
+    if (forAdd) {
+      draft.copyOf = likelyOriginal(draft)?.doc.id;
+      current.value = draft;
+    }
     return draft;
   }
 
@@ -153,7 +216,7 @@ class Intake {
   );
 
   /// Save the confirmed draft as the original of a new paper.
-  static Future<VaultDoc> save(IntakeDraft d, {String location = 'This device'}) async {
+  static Future<VaultDoc> save(IntakeDraft d, {String? location}) async {
     final doc = VaultDoc(
       ExtractedDoc(
         id: '${d.type.name}-${d.sha256.substring(0, 12)}',
@@ -164,10 +227,13 @@ class Intake {
         },
         text: d.text,
       ),
-      location,
+      location ?? thisDevice,
       fileName: d.fileName,
+      copyOf: d.copyOf,
+      addedAt: DateTime.now(),
     );
     await Vault.add(doc);
+    lastSaved = doc;
     await Reminders.reschedule();
     return doc;
   }

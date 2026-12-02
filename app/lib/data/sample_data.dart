@@ -199,15 +199,12 @@ class SampleData {
   /// Sample papers plus everything the owner has added.
   static List<PaperSource> get allSources => [
     ...sources,
-    for (final v in Vault.docs.value)
-      if (!v.isDemo) sourceFromVault(v),
+    ...sourcesFromVault(Vault.docs.value),
   ];
 
   /// Only what the owner added: the sample papers must not send reminders.
-  static List<PaperSource> get ownerSources => [
-    for (final v in Vault.docs.value)
-      if (!v.isDemo) sourceFromVault(v),
-  ];
+  static List<PaperSource> get ownerSources =>
+      sourcesFromVault(Vault.docs.value);
 
   static List<Paper> get papers => [for (final s in allSources) checkPaper(s)];
 

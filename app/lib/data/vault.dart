@@ -9,10 +9,23 @@ import 'vault_cipher.dart';
 
 /// A document the vault knows about, plus where its copy lives.
 class VaultDoc {
-  const VaultDoc(this.doc, this.location, {this.fileName});
+  const VaultDoc(
+    this.doc,
+    this.location, {
+    this.fileName,
+    this.copyOf,
+    this.addedAt,
+  });
 
   final ExtractedDoc doc;
   final String location;
+
+  /// For a copy: the id of the original it was checked against. Null for an
+  /// original, which is the owner's trusted baseline.
+  final String? copyOf;
+
+  /// When the owner added it; null for papers from before this was recorded.
+  final DateTime? addedAt;
 
   /// Name of the file it was read from, when the owner added it.
   final String? fileName;
@@ -144,6 +157,10 @@ class SqliteVaultStore implements VaultStore {
           ),
           record['location'] as String,
           fileName: record['file_name'] as String?,
+          copyOf: record['copy_of'] as String?,
+          addedAt: record['added_at'] == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(record['added_at'] as int),
         ),
       );
     }
@@ -164,6 +181,8 @@ class SqliteVaultStore implements VaultStore {
       'fields': jsonEncode(d.doc.fields),
       'text': d.doc.text,
       'file_name': d.fileName,
+      'copy_of': d.copyOf,
+      'added_at': d.addedAt?.millisecondsSinceEpoch,
     },
   );
 
@@ -195,6 +214,13 @@ class Vault {
   static final ValueNotifier<List<VaultDoc>> docs = ValueNotifier(demoDocs());
 
   static VaultStore? _store;
+
+  /// The owner's trusted baselines, without copies. The audit and sync use
+  /// these, so a copy is never counted as a second paper.
+  static List<VaultDoc> get originals => [
+    for (final d in docs.value)
+      if (d.copyOf == null) d,
+  ];
   static final _memory = MemoryVaultStore();
 
   /// App state, saved with the vault's encryption once a store is attached.
