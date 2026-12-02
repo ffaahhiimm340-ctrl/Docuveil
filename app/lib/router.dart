@@ -5,6 +5,7 @@ import 'screens/add_flow.dart';
 import 'screens/alerts_screen.dart';
 import 'screens/audit_screen.dart';
 import 'screens/changed_screen.dart';
+import 'screens/backup_screen.dart';
 import 'screens/check_file_screen.dart';
 import 'screens/devices_screen.dart';
 import 'screens/home_screen.dart';
@@ -25,7 +26,7 @@ import 'widgets/shell.dart';
 final GoRouter appRouter = GoRouter(
   initialLocation: PinLock.isSet ? '/unlock' : '/welcome',
   redirect: (_, state) =>
-      PinLock.isSet && !PinLock.unlocked && state.uri.path != '/unlock'
+      PinLock.isSet && !PinLock.unlocked && !const {'/unlock', '/erase'}.contains(state.uri.path)
       ? '/unlock'
       : null,
   routes: [
@@ -33,6 +34,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
     GoRoute(path: '/setup-lock', builder: (_, _) => const SetLockScreen()),
     GoRoute(path: '/unlock', builder: (_, _) => const UnlockScreen()),
+    GoRoute(path: '/erase', builder: (_, _) => const EraseScreen()),
 
     // After unlock: side bar on wide windows, bottom bar on phones.
     ShellRoute(
@@ -62,6 +64,7 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/alerts', builder: (_, _) => const AlertsScreen()),
         GoRoute(path: '/locations', builder: (_, _) => const LocationsScreen()),
         GoRoute(path: '/devices', builder: (_, _) => const DevicesScreen()),
+        GoRoute(path: '/settings/backup', builder: (_, _) => const BackupScreen()),
         GoRoute(path: '/devices/pair', builder: (_, _) => const PairScreen()),
         GoRoute(path: '/devices/scan', builder: (_, _) => const ScanCodeScreen()),
         GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),

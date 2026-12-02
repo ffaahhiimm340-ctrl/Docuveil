@@ -58,7 +58,7 @@ class PinLock {
   static Future<void> load(PinStore s) async {
     store = s;
     final raw = await s.read(_recordKey);
-    _record = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+    _record = raw == null || raw.isEmpty ? null : jsonDecode(raw) as Map<String, dynamic>;
     unlocked = false;
   }
 
@@ -133,6 +133,13 @@ class PinLock {
   }
 
   static void lock() => unlocked = false;
+
+  /// Forget the PIN on this device (part of erasing the vault).
+  static Future<void> erase() async {
+    await store.write(_recordKey, '');
+    _record = null;
+    unlocked = false;
+  }
 
   /// Forget the record. For tests.
   static void reset() {

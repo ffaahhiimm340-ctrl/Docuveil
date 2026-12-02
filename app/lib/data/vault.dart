@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:docuveil_engine/docuveil_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'pin_lock.dart';
+import 'reminders.dart';
+import 'sync_service.dart';
 import 'vault_cipher.dart';
 
 /// A document the vault knows about, plus where its copy lives.
@@ -41,6 +45,9 @@ abstract class VaultStore {
   /// App state (choices, ticked steps): JSON-encodable values.
   Future<Object?> readMeta(String key);
   Future<void> saveMeta(String key, Object? value);
+
+  /// Delete every paper and every saved setting.
+  Future<void> clear();
 }
 
 class MemoryVaultStore implements VaultStore {
@@ -59,6 +66,12 @@ class MemoryVaultStore implements VaultStore {
 
   @override
   Future<void> saveMeta(String key, Object? value) async => _meta[key] = value;
+
+  @override
+  Future<void> clear() async {
+    _docs.clear();
+    _meta.clear();
+  }
 }
 
 /// SQLite-backed store. Every record is encrypted with [VaultCipher]; the
@@ -203,6 +216,13 @@ class SqliteVaultStore implements VaultStore {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  @override
+  Future<void> clear() async {
+    await _db.delete('docs');
+    await _db.delete('meta');
+    await _db.execute('VACUUM'); // removes the deleted records from the file
+  }
+
   Future<void> close() => _db.close();
 }
 
@@ -214,6 +234,41 @@ class Vault {
   static final ValueNotifier<List<VaultDoc>> docs = ValueNotifier(demoDocs());
 
   static VaultStore? _store;
+
+  /// The saved papers on this device could not be opened (for example the
+  /// key in secure storage was lost). Nothing is written in that state.
+  static bool unreadable = false;
+
+  /// Where the database file is, so an unreadable one can be deleted.
+  static String? dbPath;
+
+  /// Opens a fresh store after an unreadable one is erased (set at start-up).
+  static Future<void> Function()? reopen;
+
+  /// Forget the attached store without touching it. For tests.
+  @visibleForTesting
+  static void detach() => _store = null;
+
+  /// Delete everything on this device: papers, settings, PIN and device link.
+  static Future<void> eraseAll() async {
+    await _store?.clear();
+    final path = dbPath;
+    if (_store == null && path != null) {
+      for (final p in [path, '$path-journal', '$path-wal', '$path-shm']) {
+        final f = File(p);
+        if (f.existsSync()) f.deleteSync();
+      }
+    }
+    await _memory.clear();
+    final wasUnreadable = unreadable;
+    unreadable = false;
+    samplesChoice = null;
+    docs.value = demoDocs();
+    if (wasUnreadable && _store == null) await reopen?.call();
+    await PinLock.erase();
+    await SyncService.instance.forget();
+    await Reminders.reschedule();
+  }
 
   /// The owner's trusted baselines, without copies. The audit and sync use
   /// these, so a copy is never counted as a second paper.
@@ -249,6 +304,9 @@ class Vault {
 
   /// Save a paper (to the attached store when there is one) and show it.
   static Future<void> add(VaultDoc d) async {
+    if (unreadable) {
+      throw StateError('Saved papers could not be opened: restore a backup or erase first.');
+    }
     await _store?.put(d);
     docs.value = [
       for (final x in docs.value)

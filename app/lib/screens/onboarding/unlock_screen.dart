@@ -43,14 +43,9 @@ class _UnlockScreenState extends State<UnlockScreen> {
     });
   }
 
-  void _forgot() => ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      content: Text(
-        'Your PIN is not kept anywhere, so it cannot be recovered. Resetting the vault is not available yet.',
-      ),
-      behavior: SnackBarBehavior.floating,
-    ),
-  );
+  /// The PIN is not kept anywhere, so it cannot be recovered: the way back
+  /// is to erase this vault and restore a backup.
+  void _forgot() => context.go('/erase');
 
   @override
   Widget build(BuildContext context) {

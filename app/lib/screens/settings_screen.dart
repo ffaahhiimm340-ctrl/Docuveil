@@ -109,6 +109,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '/safety',
               sub: 'Checks on files you add',
             ),
+            link(
+              Icons.backup_outlined,
+              'Backup and restore',
+              '/settings/backup',
+              sub: 'An encrypted file and a recovery code',
+            ),
             link(Icons.event_outlined, 'Renewals and dates', '/renewals'),
             link(Icons.help_outline_rounded, 'Help and privacy', '/help'),
           ],

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cryptography/cryptography.dart' show SecretBoxAuthenticationError;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -38,6 +39,14 @@ Future<void> _loadPin() async {
   }
 }
 
+Future<void> _openStore() async {
+  final store = await SqliteVaultStore.open(
+    Vault.dbPath!,
+    cipher: await VaultCipher.loadOrCreate(SecurePinStore()),
+  );
+  await Vault.attach(store);
+}
+
 /// Attach the on-device SQLite vault. The app already runs on the demo papers,
 /// so a failure here is logged instead of blocking start-up.
 Future<void> _openVault() async {
@@ -53,11 +62,21 @@ Future<void> _openVault() async {
       databaseFactory = databaseFactoryFfi;
     }
     final dir = await getApplicationSupportDirectory();
+    Vault.dbPath = SqliteVaultStore.pathIn(dir.path);
+    Vault.reopen = _openStore;
     final store = await SqliteVaultStore.open(
-      SqliteVaultStore.pathIn(dir.path),
+      Vault.dbPath!,
       cipher: await VaultCipher.loadOrCreate(SecurePinStore()),
     );
-    await Vault.attach(store);
+    try {
+      await Vault.attach(store);
+    } on SecretBoxAuthenticationError {
+      // The key cannot open these records: leave the file untouched and let
+      // the owner restore a backup or erase.
+      Vault.unreadable = true;
+      await store.close();
+      return;
+    }
     await Vault.loadSamplesChoice();
     await Profile.load();
     await loadDoneSteps();
