@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../data/intake.dart' show Intake;
 import '../data/sample_data.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
@@ -209,6 +210,15 @@ class _PairScreenState extends State<PairScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('Have a code from your other device?', style: AppText.t3),
+              if (Intake.hasCamera) ...[
+                const SizedBox(height: 8),
+                AppButton.primary(
+                  'Scan it with the camera',
+                  onPressed: () => context.go('/devices/scan'),
+                ),
+                const SizedBox(height: 4),
+                Text('Or paste it:', style: AppText.small),
+              ],
               const SizedBox(height: 8),
               TextField(
                 controller: _code,
