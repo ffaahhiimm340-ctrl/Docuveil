@@ -21,6 +21,7 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
   final _camera = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
   bool _linking = false;
   String? _message;
+  int _seen = 0; // codes the camera has read, of any kind
 
   @override
   void dispose() {
@@ -32,18 +33,36 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
     if (_linking) return;
     final code = capture.barcodes.firstOrNull?.rawValue;
     if (code == null) return;
+    setState(() => _seen++);
     if (!code.startsWith('dv1:')) {
       setState(() => _message = 'That is not a Docuveil pairing code.');
       return;
     }
-    _linking = true;
+    setState(() {
+      _linking = true;
+      _message = 'Found the code. Linking...';
+    });
     try {
       await SyncService.instance.join(code);
       await _camera.stop();
-      if (mounted) context.go('/devices');
-    } on FormatException catch (e) {
-      _linking = false;
-      if (mounted) setState(() => _message = e.message);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Linked. Check code ${SyncService.instance.secret!.checkCode} should match your other device.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      context.go('/devices');
+    } catch (e) {
+      // Any failure is shown: a silent one looks like "nothing happens".
+      if (mounted) {
+        setState(() {
+          _linking = false;
+          _message = 'Could not link: $e';
+        });
+      }
     }
   }
 
@@ -79,6 +98,18 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> {
               ),
             ),
           ),
+        ),
+        Text(
+          _linking
+              ? 'Linking...'
+              : _seen == 0
+              ? 'Looking for a code. Hold the phone 15 to 30 cm from the screen, and avoid glare.'
+              : 'Codes read: $_seen',
+          style: AppText.small,
+        ),
+        AppButton.secondary(
+          'Turn the light on or off',
+          onPressed: () => _camera.toggleTorch(),
         ),
         if (_message != null)
           InfoBanner(

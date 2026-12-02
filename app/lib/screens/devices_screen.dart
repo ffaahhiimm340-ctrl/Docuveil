@@ -182,7 +182,12 @@ class _PairScreenState extends State<PairScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else ...[
-                QrImageView(data: shown, size: 190),
+                // Bigger, with a white border: phone cameras read screens better.
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(16),
+                  child: QrImageView(data: shown, size: 260, backgroundColor: Colors.white),
+                ),
                 const SizedBox(height: 10),
                 Text('Or copy this code:', style: AppText.small),
                 SelectableText(
@@ -302,6 +307,26 @@ class _SyncCardState extends State<_SyncCard> {
     }
     return AppCard(
       radius: 22,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Linked. Pairing check: ${sync.secret!.checkCode}',
+            style: AppText.bodyBold.copyWith(color: AppColors.safe),
+          ),
+          Text(
+            'Your other devices should show the same check code.',
+            style: AppText.small,
+          ),
+          const SizedBox(height: 10),
+          _syncControls(sync),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncControls(SyncService sync) {
+    return SizedBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -33,6 +33,13 @@ class PairingSecret {
     key,
   ).convert(utf8.encode('docuveil owner token')).toString().substring(0, 32);
 
+  /// Short code shown on every linked device: the same code on two devices
+  /// means they share this secret. Derived from the key, not part of it.
+  String get checkCode {
+    final h = Hmac(sha256, key).convert(utf8.encode('docuveil check code')).toString().toUpperCase();
+    return '${h.substring(0, 4)}-${h.substring(4, 8)}';
+  }
+
   /// Text for the pairing QR code: prefix, key, 4-byte checksum.
   String encode() {
     final check = sha256.convert(key).bytes.sublist(0, 4);
