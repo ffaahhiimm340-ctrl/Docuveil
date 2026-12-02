@@ -17,8 +17,6 @@ import 'vault.dart';
 class SampleData {
   SampleData._();
 
-  static const userName = 'Asha';
-
   static const _phone = 'Documents / Docuveil';
   static const _laptop = r'C:\Users\Asha\Documents\Docuveil';
   static const _drive = 'My Drive / Docuveil';
@@ -198,7 +196,7 @@ class SampleData {
 
   /// Sample papers plus everything the owner has added.
   static List<PaperSource> get allSources => [
-    ...sources,
+    if (Vault.showSamples) ...sources,
     ...sourcesFromVault(Vault.docs.value),
   ];
 
@@ -227,22 +225,8 @@ class SampleData {
 
   static int get urgentCount => alerts.where((a) => a.group == 'urgent').length;
 
-  static const devices = [
-    DeviceInfo(PlaceKind.phone, "Asha's phone", 'Android'),
-    DeviceInfo(PlaceKind.laptop, "Asha's laptop", 'Windows · synced 2 min ago'),
-  ];
 
-  static const clouds = [
-    CloudAccount('Google Drive', 'asha.verma@example.com', connected: true),
-    CloudAccount('OneDrive', 'Not connected'),
-  ];
 
-  static const watchedPlaces = [
-    WatchedPlace(PlaceKind.phone, 'Documents', 'Documents / Docuveil'),
-    WatchedPlace(PlaceKind.phone, 'Downloads', 'Download', on: false),
-    WatchedPlace(PlaceKind.laptop, 'Documents', r'C:\Users\Asha\Documents'),
-    WatchedPlace(PlaceKind.cloud, 'Google Drive', 'My Drive / Docuveil'),
-  ];
 
   /// Renewal dates from the papers themselves, soonest first.
   static List<DateItem> get dates => [

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/pin_lock.dart';
-import '../../data/sample_data.dart';
+import '../../data/profile.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../widgets/buttons.dart';
@@ -68,7 +68,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Welcome back, ${SampleData.userName}',
+                  Profile.name.trim().isEmpty ? 'Welcome back' : 'Welcome back, ${Profile.name.trim()}',
                   textAlign: TextAlign.center,
                   style: AppText.t0,
                 ),

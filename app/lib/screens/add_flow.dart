@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../data/audit_rows.dart' show docTitle;
 import '../data/intake.dart';
+import '../data/sample_data.dart';
 import '../data/vault.dart';
-import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/buttons.dart';
@@ -122,14 +122,14 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         ),
         source(
           Icons.cloud_outlined,
-          'From Google Drive',
-          'asha.verma@example.com',
-          () => _notYet('Adding from Google Drive'),
+          'From a cloud drive',
+          'Coming later; for now download the file and pick it',
+          () => _notYet('Adding from a cloud drive'),
         ),
         source(
           Icons.laptop_rounded,
-          "From Asha's laptop",
-          'Online now, pick a folder',
+          'From your other device',
+          'Coming later; for now add it on that device',
           () => _notYet('Adding from another device'),
         ),
       ],
@@ -388,49 +388,11 @@ class AddSavedScreen extends StatefulWidget {
 }
 
 class _AddSavedScreenState extends State<AddSavedScreen> {
-  bool _laptop = true;
-  bool _drive = true;
-
-  String get _score {
-    final copies = 1 + (_laptop ? 1 : 0) + (_drive ? 1 : 0);
-    return switch (copies) {
-      1 => 'Fragile',
-      2 => 'Safe',
-      _ => 'Very safe',
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
-    Widget place(
-      PlaceKind kind,
-      String name,
-      String path, {
-      required bool on,
-      ValueChanged<bool>? onChanged,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          IconTile(kind.icon, tone: on ? Tone.ok : Tone.brand, size: 44),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: AppText.t3),
-                PathText(path),
-              ],
-            ),
-          ),
-          if (onChanged == null)
-            const StatusChip('Saved', tone: Tone.ok, compact: true)
-          else
-            Switch(value: on, onChanged: onChanged),
-        ],
-      ),
-    );
-
+    final saved = Intake.lastSaved;
+    final paperId = saved == null ? null : (saved.copyOf ?? saved.doc.id);
+    final copies = paperId == null ? 1 : SampleData.paperById(paperId).copies.length;
     return PageScaffold(
       title: 'Add a paper',
       back: false,
@@ -448,66 +410,28 @@ class _AddSavedScreenState extends State<AddSavedScreen> {
             const SealRing(size: 104),
             const SizedBox(height: 8),
             Text(
-              Intake.lastSaved?.copyOf == null ? 'Saved as your original' : 'Saved as a copy',
+              saved?.copyOf == null ? 'Saved as your original' : 'Saved as a copy',
               textAlign: TextAlign.center,
               style: AppText.t0,
             ),
             Text(
-              Intake.lastSaved?.copyOf != null
-                  ? '${docTitle(Intake.lastSaved!.doc.type)}. It matches your original.'
-                  : '${Intake.current.value == null ? 'Marksheet, Semester 2' : docTitle(Intake.current.value!.type)}. '
-                        'From now on we watch every copy.',
+              saved == null
+                  ? 'Saved.'
+                  : saved.copyOf != null
+                  ? '${docTitle(saved.doc.type)}. It matches your original.'
+                  : '${docTitle(saved.doc.type)}. Copies you add later are checked against it.',
               textAlign: TextAlign.center,
               style: AppText.sub,
             ),
           ],
         ),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Keep extra copies safe', style: AppText.t3),
-              Text(
-                'More copies means a lost phone is not a lost paper.',
-                style: AppText.small,
-              ),
-              const SizedBox(height: 4),
-              place(
-                PlaceKind.phone,
-                'This phone',
-                'Documents / Docuveil / Marksheet_Sem2.pdf',
-                on: true,
-              ),
-              const Divider(height: 1, color: AppColors.line),
-              place(
-                PlaceKind.laptop,
-                "Asha's laptop",
-                r'C:\Users\Asha\Documents\Docuveil',
-                on: _laptop,
-                onChanged: (v) => setState(() => _laptop = v),
-              ),
-              const Divider(height: 1, color: AppColors.line),
-              place(
-                PlaceKind.cloud,
-                'Google Drive',
-                'My Drive / Docuveil',
-                on: _drive,
-                onChanged: (v) => setState(() => _drive = v),
-              ),
-            ],
-          ),
-        ),
         InfoBanner(
-          tone: _score == 'Fragile' ? Tone.look : Tone.ok,
-          child: Text.rich(
-            TextSpan(
-              style: AppText.body,
-              children: [
-                const TextSpan(text: 'With these copies this paper scores '),
-                TextSpan(text: _score, style: AppText.bodyBold),
-                const TextSpan(text: '.'),
-              ],
-            ),
+          tone: copies < 2 ? Tone.look : Tone.ok,
+          child: Text(
+            copies < 2
+                ? 'This is the only copy so far. If this device is lost, so is the paper. Keep a copy on another device or in a cloud drive, and add it here as a copy so it is checked too.'
+                : 'This paper has $copies copies that Docuveil checks.',
+            style: AppText.body,
           ),
         ),
       ],

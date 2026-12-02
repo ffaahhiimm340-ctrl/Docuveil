@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'data/audit_rows.dart' show loadDoneSteps;
 import 'data/pin_lock.dart';
+import 'data/profile.dart';
 import 'data/reminders.dart';
 import 'data/safety_center.dart';
 import 'data/sync_service.dart';
@@ -57,6 +58,8 @@ Future<void> _openVault() async {
       cipher: await VaultCipher.loadOrCreate(SecurePinStore()),
     );
     await Vault.attach(store);
+    await Vault.loadSamplesChoice();
+    await Profile.load();
     await loadDoneSteps();
     await SafetyLog.load();
     await ReminderPrefs.load();

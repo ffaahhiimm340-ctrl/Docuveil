@@ -219,8 +219,26 @@ class Vault {
   /// these, so a copy is never counted as a second paper.
   static List<VaultDoc> get originals => [
     for (final d in docs.value)
-      if (d.copyOf == null) d,
+      if (d.copyOf == null && (showSamples || !d.isDemo)) d,
   ];
+
+  /// The owner's own choice about sample papers; null means "automatic".
+  static bool? samplesChoice;
+
+  /// Sample papers show until the owner has papers of their own, unless they
+  /// turn them on or off in Settings.
+  static bool get showSamples =>
+      samplesChoice ?? !docs.value.any((d) => !d.isDemo);
+
+  static Future<void> loadSamplesChoice() async {
+    final v = await readMeta('show_samples');
+    samplesChoice = v is bool ? v : null;
+  }
+
+  static Future<void> setSamplesChoice(bool show) async {
+    samplesChoice = show;
+    await saveMeta('show_samples', show);
+  }
   static final _memory = MemoryVaultStore();
 
   /// App state, saved with the vault's encryption once a store is attached.

@@ -4,7 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../data/intake.dart' show Intake;
-import '../data/sample_data.dart';
+import '../data/derived.dart' show placeKindOf;
+import '../data/profile.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
 import '../models/models.dart';
@@ -27,38 +28,26 @@ class DevicesScreen extends StatelessWidget {
 
     final devices = ListGroup(
       children: [
-        for (final d in SampleData.devices)
+        RowTile(
+          leading: IconTile(placeKindOf(Profile.deviceName).icon, tone: Tone.ok),
+          title: Profile.deviceName,
+          subtitle: 'This device',
+        ),
+        if (SyncService.instance.isPaired)
           RowTile(
-            leading: IconTile(
-              d.kind.icon,
-              tone: d.online ? Tone.ok : Tone.look,
-            ),
-            title: d.name,
-            subtitle: d.detail,
-            trailing: StatusChip(
-              d.online ? 'Online' : 'Offline',
-              tone: d.online ? Tone.ok : Tone.look,
-              compact: true,
-            ),
+            leading: const IconTile(Icons.devices_other_rounded),
+            title: 'Your linked devices',
+            subtitle: 'Each shows check code ${SyncService.instance.secret!.checkCode}',
           ),
       ],
     );
 
-    final clouds = ListGroup(
-      children: [
-        for (final c in SampleData.clouds)
-          RowTile(
-            leading: IconTile(
-              Icons.cloud_outlined,
-              tone: c.connected ? Tone.brand : Tone.gray,
-            ),
-            title: c.name,
-            subtitle: c.account,
-            trailing: c.connected
-                ? const StatusChip('Connected', tone: Tone.ok, compact: true)
-                : const StatusChip('Connect', tone: Tone.brand, compact: true),
-          ),
-      ],
+    final clouds = InfoBanner(
+      tone: Tone.gray,
+      child: Text(
+        'Cloud accounts are not supported yet. To check a copy kept in the cloud, download it and add it as a copy.',
+        style: AppText.body,
+      ),
     );
 
     final main = <Widget>[

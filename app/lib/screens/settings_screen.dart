@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/pin_lock.dart';
-import '../data/sample_data.dart';
-import '../models/models.dart';
+import '../data/sync_service.dart';
+import '../data/vault.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/buttons.dart';
@@ -95,13 +95,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.folder_outlined,
               'Watched places',
               '/settings/places',
-              sub: '${SampleData.watchedPlaces.length} folders and accounts',
+              sub: 'Not watching folders yet',
             ),
             link(
               Icons.devices_rounded,
               'Devices and sync',
               '/devices',
-              sub: '${SampleData.devices.length} devices',
+              sub: SyncService.instance.isPaired ? 'Linked' : 'Not linked yet',
             ),
             link(
               Icons.shield_outlined,
@@ -111,6 +111,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             link(Icons.event_outlined, 'Renewals and dates', '/renewals'),
             link(Icons.help_outline_rounded, 'Help and privacy', '/help'),
+          ],
+        ),
+        ListGroup(
+          children: [
+            RowTile(
+              title: 'Show sample papers',
+              subtitle: 'The fictional papers for trying the app. They hide once you add your own.',
+              trailing: Switch(
+                value: Vault.showSamples,
+                onChanged: (v) async {
+                  await Vault.setSamplesChoice(v);
+                  setState(() {});
+                },
+              ),
+            ),
           ],
         ),
         AppButton.text(
@@ -135,57 +150,23 @@ class WatchedPlacesScreen extends StatefulWidget {
 }
 
 class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> {
-  late final List<bool> _on = [for (final p in SampleData.watchedPlaces) p.on];
-
   @override
   Widget build(BuildContext context) {
-    Widget section(String title, PlaceKind kind) {
-      final items = [
-        for (var i = 0; i < SampleData.watchedPlaces.length; i++)
-          if (SampleData.watchedPlaces[i].kind == kind) i,
-      ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(title, style: AppText.t2),
-          ),
-          ListGroup(
-            children: [
-              for (final i in items)
-                RowTile(
-                  leading: IconTile(
-                    SampleData.watchedPlaces[i].kind == PlaceKind.cloud
-                        ? Icons.cloud_outlined
-                        : Icons.folder_outlined,
-                    size: 44,
-                  ),
-                  title: SampleData.watchedPlaces[i].name,
-                  path: SampleData.watchedPlaces[i].path,
-                  trailing: Switch(
-                    value: _on[i],
-                    onChanged: (v) => setState(() => _on[i] = v),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      );
-    }
-
     return PageScaffold(
       title: 'Watched places',
       backTo: '/settings',
-      bottom: [AppButton.primary('Add a place to watch', onPressed: () {})],
       children: [
         Text(
-          'Docuveil only looks at the places you choose here. Nothing else is touched.',
+          'Docuveil does not watch folders by itself yet. Add each paper and its copies with Add, and they are checked then.',
           style: AppText.sub,
         ),
-        section('On this phone', PlaceKind.phone),
-        section("On Asha's laptop", PlaceKind.laptop),
-        section('In the cloud', PlaceKind.cloud),
+        InfoBanner(
+          tone: Tone.gray,
+          child: Text(
+            'Automatic checks of chosen folders are planned.',
+            style: AppText.body,
+          ),
+        ),
       ],
     );
   }

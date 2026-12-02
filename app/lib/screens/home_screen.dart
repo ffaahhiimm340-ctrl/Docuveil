@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/profile.dart';
 import '../data/sample_data.dart';
+import '../data/sync_service.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -68,10 +70,10 @@ class HomeScreen extends StatelessWidget {
     final side = <Widget>[const _ComingUp()];
 
     return PageScaffold(
-      title: 'Good morning, ${SampleData.userName}',
-      subtitle: wide
-          ? 'Your papers are being watched on 2 devices and 1 cloud account.'
-          : 'Your papers are being watched.',
+      title: Profile.greeting(),
+      subtitle: SyncService.instance.isPaired
+          ? 'Checked on ${Profile.deviceName} and your linked devices.'
+          : 'Checked on ${Profile.deviceName}.',
       back: false,
       bigTitle: true,
       maxWidth: wide ? 1180 : 640,

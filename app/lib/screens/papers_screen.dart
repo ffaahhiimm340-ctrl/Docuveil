@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/derived.dart' show friendlyDate;
 import '../data/sample_data.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
@@ -205,7 +206,7 @@ class _PapersTable extends StatelessWidget {
                     Expanded(flex: 2, child: _cell(p, PlaceKind.cloud)),
                     Expanded(
                       flex: 3,
-                      child: Text('Today, 9:13 am', style: AppText.small),
+                      child: Text(_lastAdded(p), style: AppText.small),
                     ),
                   ],
                 ),
@@ -216,4 +217,12 @@ class _PapersTable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// When the newest copy of [p] was added; samples have no date.
+String _lastAdded(Paper p) {
+  final dates = [for (final c in p.copies) if (c.addedAt != null) c.addedAt!];
+  if (dates.isEmpty) return 'Sample';
+  dates.sort();
+  return friendlyDate(dates.last);
 }
