@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/derived.dart' show friendlyDate;
 import '../data/sample_data.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
@@ -35,7 +36,7 @@ class PaperDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Original saved 12 Aug. Last checked today, 9:13 am.',
+                _savedLine(paper),
                 style: AppText.small,
               ),
             ],
@@ -126,19 +127,7 @@ class PaperDetailScreen extends StatelessWidget {
         children: [
           Text('History', style: AppText.t2),
           const SizedBox(height: 8),
-          if (paper.hasChange)
-            const _HistoryLine(
-              Tone.bad,
-              'Google Drive copy edited',
-              'Today, 9:12 am · CGPA 8.74 to 9.40',
-            ),
-          if (paper.hasChange)
-            const _HistoryLine(
-              Tone.ok,
-              'Checked on laptop and phone: no change',
-              'Today, 9:13 am',
-            ),
-          const _HistoryLine(Tone.ok, 'Saved as original', '12 Aug, 6:40 pm'),
+          for (final h in _history(paper)) h,
         ],
       ),
     );
@@ -174,6 +163,33 @@ class PaperDetailScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+String _savedLine(Paper paper) {
+  final original = paper.copies.where((c) => c.state == CopyState.original).firstOrNull;
+  if (original?.addedAt == null) return 'Sample paper, for trying the app.';
+  return 'Original saved ${friendlyDate(original!.addedAt!)}.';
+}
+
+/// Newest first: each copy that was checked, then the original.
+List<Widget> _history(Paper paper) {
+  final changed = paper.fields.where((f) => f.isChanged).map((f) => '${f.label} ${f.was} to ${f.value}').join('; ');
+  final copies = [...paper.copies]
+    ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
+  String when(PaperCopy c) => c.addedAt == null ? c.path : '${friendlyDate(c.addedAt!)} · ${c.path}';
+  return [
+    for (final c in copies)
+      switch (c.state) {
+        CopyState.original => _HistoryLine(Tone.ok, 'Saved as original on ${c.placeName}', when(c)),
+        CopyState.same => _HistoryLine(Tone.ok, 'Copy on ${c.placeName}: no change', when(c)),
+        CopyState.review => _HistoryLine(Tone.look, 'Copy on ${c.placeName}: worth a look', when(c)),
+        CopyState.changed => _HistoryLine(
+          Tone.bad,
+          'Copy on ${c.placeName} differs',
+          changed.isEmpty ? when(c) : '${when(c)} · $changed',
+        ),
+      },
+  ];
 }
 
 class _HistoryLine extends StatelessWidget {

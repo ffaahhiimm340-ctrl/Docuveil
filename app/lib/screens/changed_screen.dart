@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/derived.dart' show friendlyDate;
 import '../data/sample_data.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
@@ -49,7 +50,9 @@ class ChangedScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '${paper.title} · found on ${changedCopy.placeName} today, 9:12 am',
+                changedCopy.addedAt == null
+                    ? '${paper.title} · found on ${changedCopy.placeName}'
+                    : '${paper.title} · ${changedCopy.placeName}, added ${friendlyDate(changedCopy.addedAt!)}',
                 style: AppText.small,
               ),
             ],

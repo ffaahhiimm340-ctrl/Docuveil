@@ -1,9 +1,10 @@
-import 'package:docuveil_engine/docuveil_engine.dart' show DocType, fieldLabel;
+import 'package:docuveil_engine/docuveil_engine.dart' show DocType, Verdict, fieldLabel;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/audit_rows.dart' show docTitle;
 import '../data/intake.dart';
+import '../data/vault.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -200,7 +201,20 @@ class AddCheckScreen extends StatelessWidget {
         AppButton.primary(
           'Looks right, save it',
           onPressed: () async {
-            if (draft != null) await Intake.save(draft);
+            if (draft != null) {
+              // A copy that differs goes straight to what changed.
+              final original = draft.copyOf == null
+                  ? null
+                  : Vault.originals.where((v) => v.doc.id == draft.copyOf).firstOrNull;
+              final report = original == null ? null : Intake.compareWith(original, draft);
+              await Intake.save(draft);
+              if (!context.mounted) return;
+              if (report != null &&
+                  (report.verdict == Verdict.tampered || report.verdict == Verdict.review)) {
+                context.go('/papers/${original!.doc.id}/changed');
+                return;
+              }
+            }
             if (context.mounted) context.go('/add/saved');
           },
         ),
@@ -241,6 +255,40 @@ class AddCheckScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (draft != null && Intake.candidatesFor(draft).isNotEmpty)
+          StatefulBuilder(
+            builder: (context, setLocal) => AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Is this a new paper, or a copy of one you have?', style: AppText.t3),
+                  const SizedBox(height: 2),
+                  Text(
+                    'A copy is checked against your original, field by field.',
+                    style: AppText.small,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OptionPill(
+                        'A new paper',
+                        selected: draft.copyOf == null,
+                        onTap: () => setLocal(() => draft.copyOf = null),
+                      ),
+                      for (final o in Intake.candidatesFor(draft))
+                        OptionPill(
+                          'Copy of ${docTitle(o.doc.type)} · ${o.fileName ?? o.location}',
+                          selected: draft.copyOf == o.doc.id,
+                          onTap: () => setLocal(() => draft.copyOf = o.doc.id),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         Text('Is this what we read?', style: AppText.t2),
         Text(
           'Fix anything that looks wrong. This becomes your trusted original.',
@@ -395,13 +443,15 @@ class _AddSavedScreenState extends State<AddSavedScreen> {
             const SealRing(size: 104),
             const SizedBox(height: 8),
             Text(
-              'Saved as your original',
+              Intake.lastSaved?.copyOf == null ? 'Saved as your original' : 'Saved as a copy',
               textAlign: TextAlign.center,
               style: AppText.t0,
             ),
             Text(
-              '${Intake.current.value == null ? 'Marksheet, Semester 2' : docTitle(Intake.current.value!.type)}. '
-              'From now on we watch every copy.',
+              Intake.lastSaved?.copyOf != null
+                  ? '${docTitle(Intake.lastSaved!.doc.type)}. It matches your original.'
+                  : '${Intake.current.value == null ? 'Marksheet, Semester 2' : docTitle(Intake.current.value!.type)}. '
+                        'From now on we watch every copy.',
               textAlign: TextAlign.center,
               style: AppText.sub,
             ),

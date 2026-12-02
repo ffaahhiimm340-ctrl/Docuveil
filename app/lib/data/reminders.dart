@@ -151,7 +151,7 @@ class Reminders {
   /// [askPermission] is off only in automated tests, where nobody can answer.
   static Future<int> reschedule({bool askPermission = true}) async {
     if (!_ready) return 0;
-    final left = fixStepsLeft(Vault.docs.value, selectedPurpose, doneSteps);
+    final left = fixStepsLeft(Vault.originals, selectedPurpose, doneSteps);
     await _plugin.cancelAll();
     final now = DateTime.now();
     final renewals = renewalsFrom(SampleData.ownerSources, now);

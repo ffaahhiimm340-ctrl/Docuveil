@@ -13,8 +13,10 @@ class CopySnapshot {
     required this.sha256,
     required this.doc,
     this.original = false,
+    this.addedAt,
   });
 
+  final DateTime? addedAt;
   final PlaceKind kind;
   final String placeName;
   final String path;
@@ -79,7 +81,13 @@ Paper checkPaper(PaperSource s) {
       }
     }
     copies.add(
-      PaperCopy(kind: c.kind, placeName: c.placeName, path: c.path, state: state),
+      PaperCopy(
+        kind: c.kind,
+        placeName: c.placeName,
+        path: c.path,
+        state: state,
+        addedAt: c.addedAt,
+      ),
     );
   }
 
