@@ -43,6 +43,11 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   };
 
   /// Pick a file, read it, and go to the check step.
+  Future<void> _takePhoto() async {
+    final draft = await Intake.fromCamera(_docTypes[_type]!);
+    if (draft != null && mounted) context.go('/add/check');
+  }
+
   Future<void> _pickFile() async {
     final draft = await Intake.pickAndRead(_docTypes[_type]!);
     if (draft != null && mounted) context.go('/add/check');
@@ -106,8 +111,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         source(
           Icons.photo_camera_outlined,
           'Scan with the camera',
-          'Best for paper you hold',
-          () => _notYet('Scanning with the camera'),
+          Intake.hasCamera ? 'Best for paper you hold' : 'On the phone app; here, pick a photo file instead',
+          Intake.hasCamera ? _takePhoto : () => _notYet('Taking photos on this computer'),
         ),
         source(
           Icons.smartphone_rounded,

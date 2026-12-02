@@ -17,6 +17,16 @@ void main() {
       expect(a.encode(), startsWith('dv1:'));
     });
 
+    test('linked devices show the same check code, other owners a different one', () {
+      final a = PairingSecret.generate(Random(7));
+      final b = PairingSecret.decode(a.encode());
+      final c = PairingSecret.generate(Random(8));
+      expect(a.checkCode, matches(RegExp(r'^[0-9A-F]{4}-[0-9A-F]{4}$')));
+      expect(b.checkCode, a.checkCode);
+      expect(c.checkCode, isNot(a.checkCode));
+      expect(a.encode().contains(a.checkCode.replaceAll('-', '')), isFalse);
+    });
+
     test('a mistyped code is rejected, not silently accepted', () {
       final code = PairingSecret.generate(Random(2)).encode();
       final i = code.length - 10;

@@ -16,6 +16,7 @@ import 'screens/paper_detail_screen.dart';
 import 'screens/papers_screen.dart';
 import 'screens/renewals_screen.dart';
 import 'screens/safety_screen.dart';
+import 'screens/scan_code_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'widgets/shell.dart';
@@ -62,6 +63,7 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/locations', builder: (_, _) => const LocationsScreen()),
         GoRoute(path: '/devices', builder: (_, _) => const DevicesScreen()),
         GoRoute(path: '/devices/pair', builder: (_, _) => const PairScreen()),
+        GoRoute(path: '/devices/scan', builder: (_, _) => const ScanCodeScreen()),
         GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
         GoRoute(path: '/renewals', builder: (_, _) => const RenewalsScreen()),
         GoRoute(path: '/safety', builder: (_, _) => const SafetyScreen()),

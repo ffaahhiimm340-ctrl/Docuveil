@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:docuveil_engine/docuveil_engine.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'ocr_service.dart';
@@ -148,9 +150,43 @@ class Intake {
     );
     if (f == null) return null;
     final bytes = await f.readAsBytes();
-    final ext = f.extension?.toLowerCase();
-    final draft = await readBytes(type, f.name, ext ?? '', bytes, OcrEngine.forPlatform());
-    draft.safety = SafetyLog.check(f.name, f.path, bytes, draft.text);
+    return _accept(type, f.name, f.path, f.extension?.toLowerCase() ?? '', bytes, forAdd);
+  }
+
+  /// Taking photos is offered on phones only.
+  static bool get hasCamera =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Photograph a paper and read it. The photo file the camera leaves behind
+  /// is deleted straight after reading, since it shows a personal document.
+  static Future<IntakeDraft?> fromCamera(DocType type, {bool forAdd = true}) async {
+    final shot = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      imageQuality: 92,
+      maxWidth: 2400,
+      requestFullMetadata: false, // no location or other photo metadata
+    );
+    if (shot == null) return null;
+    try {
+      final bytes = await shot.readAsBytes();
+      return await _accept(type, 'Camera photo', null, 'jpg', bytes, forAdd);
+    } finally {
+      try {
+        await File(shot.path).delete();
+      } catch (_) {}
+    }
+  }
+
+  static Future<IntakeDraft> _accept(
+    DocType type,
+    String name,
+    String? path,
+    String ext,
+    Uint8List bytes,
+    bool forAdd,
+  ) async {
+    final draft = await readBytes(type, name, ext, bytes, OcrEngine.forPlatform());
+    draft.safety = SafetyLog.check(name, path, bytes, draft.text);
     if (forAdd) {
       draft.copyOf = likelyOriginal(draft)?.doc.id;
       current.value = draft;
