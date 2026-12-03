@@ -15,6 +15,7 @@ import 'data/safety_center.dart';
 import 'data/sync_service.dart';
 import 'data/vault.dart';
 import 'data/vault_cipher.dart';
+import 'data/watcher.dart';
 import 'router.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -84,6 +85,7 @@ Future<void> _openVault() async {
     await ReminderPrefs.load();
     await Reminders.init();
     await Reminders.reschedule();
+    unawaited(Watcher.start());
   } catch (e) {
     debugPrint('Vault database not available: $e');
   }

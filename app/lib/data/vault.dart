@@ -19,7 +19,16 @@ class VaultDoc {
     this.fileName,
     this.copyOf,
     this.addedAt,
+    this.sourcePath,
+    this.sha256,
   });
+
+  /// Where the file is on this computer, for the watcher. Null on Android,
+  /// where apps only get a temporary copy, and for photos.
+  final String? sourcePath;
+
+  /// SHA-256 of the file's bytes when it was added.
+  final String? sha256;
 
   final ExtractedDoc doc;
   final String location;
@@ -174,6 +183,8 @@ class SqliteVaultStore implements VaultStore {
           addedAt: record['added_at'] == null
               ? null
               : DateTime.fromMillisecondsSinceEpoch(record['added_at'] as int),
+          sourcePath: record['source_path'] as String?,
+          sha256: record['sha256'] as String?,
         ),
       );
     }
@@ -196,6 +207,8 @@ class SqliteVaultStore implements VaultStore {
       'file_name': d.fileName,
       'copy_of': d.copyOf,
       'added_at': d.addedAt?.millisecondsSinceEpoch,
+      'source_path': d.sourcePath,
+      'sha256': d.sha256,
     },
   );
 
