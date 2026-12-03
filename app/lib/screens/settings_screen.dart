@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/audit_rows.dart' show docTitle;
+import '../data/derived.dart' show friendlyDate;
 import '../data/pin_lock.dart';
+import '../data/watcher.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
 import '../theme/app_colors.dart';
@@ -93,9 +96,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             link(
               Icons.folder_outlined,
-              'Watched places',
+              'Watched files',
               '/settings/places',
-              sub: 'Not watching folders yet',
+              sub: Watcher.supported ? 'Files checked automatically' : 'Checked when you add them',
             ),
             link(
               Icons.devices_rounded,
@@ -156,23 +159,65 @@ class WatchedPlacesScreen extends StatefulWidget {
 }
 
 class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    setState(() => _busy = true);
+    await Watcher.checkNow();
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final files = Watcher.watched().values.toList();
+    final missing = {for (final m in Watcher.missing.value) m.path};
+    final last = Watcher.lastCheck.value;
     return PageScaffold(
-      title: 'Watched places',
+      title: 'Watched files',
       backTo: '/settings',
+      bottom: [
+        if (Watcher.supported)
+          AppButton.primary(
+            _busy ? 'Checking...' : 'Check now',
+            onPressed: _busy ? null : _check,
+          ),
+      ],
       children: [
         Text(
-          'Docuveil does not watch folders by itself yet. Add each paper and its copies with Add, and they are checked then.',
+          Watcher.supported
+              ? 'Files you added from this computer are checked when Docuveil opens, every 15 minutes while it is open, and when their folder changes. Not while it is closed.'
+              : 'On a phone, apps cannot watch other apps\' files. Your papers are checked when you add or re-scan them.',
           style: AppText.sub,
         ),
-        InfoBanner(
-          tone: Tone.gray,
-          child: Text(
-            'Automatic checks of chosen folders are planned.',
-            style: AppText.body,
+        if (last != null)
+          Text(
+            'Last check: ${friendlyDate(last)}. ${Watcher.lastChecked} file${Watcher.lastChecked == 1 ? '' : 's'} checked, ${Watcher.lastChanged} changed.',
+            style: AppText.small,
           ),
-        ),
+        if (Watcher.supported && files.isEmpty)
+          InfoBanner(
+            tone: Tone.gray,
+            child: Text('No files yet. Add a paper from a file and it is watched here.', style: AppText.body),
+          ),
+        if (files.isNotEmpty)
+          ListGroup(
+            children: [
+              for (final v in files)
+                RowTile(
+                  leading: IconTile(
+                    Icons.description_outlined,
+                    tone: missing.contains(v.sourcePath) ? Tone.look : Tone.ok,
+                  ),
+                  title: docTitle(v.doc.type),
+                  path: v.sourcePath,
+                  trailing: StatusChip(
+                    missing.contains(v.sourcePath) ? 'Not found' : 'Watched',
+                    tone: missing.contains(v.sourcePath) ? Tone.look : Tone.ok,
+                    compact: true,
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }

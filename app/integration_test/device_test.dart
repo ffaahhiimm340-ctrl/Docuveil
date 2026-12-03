@@ -7,6 +7,7 @@ import 'package:docuveil/data/pin_lock.dart';
 import 'package:docuveil/data/reminders.dart';
 import 'package:docuveil/data/vault.dart';
 import 'package:docuveil/data/vault_cipher.dart';
+import 'package:docuveil/data/watcher.dart';
 import 'package:docuveil_engine/docuveil_engine.dart'
     show DocType, ExtractedDoc, normalizeField;
 import 'package:flutter/foundation.dart';
@@ -120,6 +121,31 @@ void main() {
     // Leave the device as it was: nothing scheduled by this test.
     Vault.docs.value = demoDocs();
     expect(await Reminders.reschedule(askPermission: false), 0);
+  });
+
+  testWidgets('editing a watched file is noticed without pressing anything (desktop)', (_) async {
+    if (!Watcher.supported) return; // phones cannot watch other apps' files
+    final dir = await Directory.systemTemp.createTemp('docuveil_live');
+    try {
+      const text = 'Name of the Student : Asha Verma\nSeat No. : S482913\nCGPA : 8.74';
+      final file = File(p.join(dir.path, 'marks.txt'))..writeAsStringSync(text);
+      Vault.docs.value = demoDocs();
+      final d = draftFromText(DocType.marksheet, 'marks.txt', utf8.encode(text), text)
+        ..sourcePath = file.path;
+      await Intake.save(d);
+      await Watcher.start();
+      file.writeAsStringSync(text.replaceFirst('8.74', '9.40'));
+      var copies = 0;
+      for (var i = 0; i < 20 && copies == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        copies = Vault.docs.value.where((v) => v.copyOf != null).length;
+      }
+      expect(copies, 1, reason: 'the folder watch should have triggered a check');
+    } finally {
+      Watcher.stop();
+      Vault.docs.value = demoDocs();
+      await dir.delete(recursive: true);
+    }
   });
 
   testWidgets('the encrypted database works, and its file shows no plain text', (_) async {
