@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'ocr_service.dart';
 import 'profile.dart';
 import 'sync_service.dart' show paperKey;
+import 'watcher.dart';
 import 'reminders.dart';
 import 'safety_center.dart';
 import 'vault.dart';
@@ -49,6 +50,9 @@ class IntakeDraft {
 
   /// Set when the owner says this file is a copy of a paper they have.
   String? copyOf;
+
+  /// Where the file is on this computer, so the watcher can re-check it.
+  String? sourcePath;
 }
 
 /// Build a draft from a file's bytes and its text. Pure, so it is testable.
@@ -187,6 +191,10 @@ class Intake {
   ) async {
     final draft = await readBytes(type, name, ext, bytes, OcrEngine.forPlatform());
     draft.safety = SafetyLog.check(name, path, bytes, draft.text);
+    // Only desktop paths point at the real file; Android gives a temporary copy.
+    if (path != null && defaultTargetPlatform != TargetPlatform.android) {
+      draft.sourcePath = path;
+    }
     if (forAdd) {
       draft.copyOf = likelyOriginal(draft)?.doc.id;
       current.value = draft;
@@ -267,8 +275,11 @@ class Intake {
       fileName: d.fileName,
       copyOf: d.copyOf,
       addedAt: DateTime.now(),
+      sourcePath: d.sourcePath,
+      sha256: d.sha256,
     );
     await Vault.add(doc);
+    Watcher.refreshFolders();
     lastSaved = doc;
     await Reminders.reschedule();
     return doc;

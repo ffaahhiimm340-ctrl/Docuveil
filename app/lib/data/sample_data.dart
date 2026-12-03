@@ -7,6 +7,8 @@ import 'derived.dart';
 import 'safety_center.dart';
 import 'sync_service.dart';
 import 'vault.dart';
+import 'watcher.dart';
+import 'audit_rows.dart' show docTitle;
 
 // NOTE: rebuilt to match the screens (the original was never committed, see
 // PR #3). Everything here is synthetic: a fictional person, "Asha Verma".
@@ -212,6 +214,14 @@ class SampleData {
   }
 
   static List<AlertItem> get alerts => [
+    for (final m in Watcher.missing.value)
+      AlertItem(
+        group: 'soon',
+        tone: Tone.look,
+        title: '${docTitle(m.doc.doc.type)} file moved or deleted',
+        text: 'It is no longer at ${m.path}. If you moved it, add it again from the new place.',
+        paperId: m.doc.copyOf ?? m.doc.doc.id,
+      ),
     if (DecoyGuard.alarm.value != null)
       AlertItem(
         group: 'urgent',

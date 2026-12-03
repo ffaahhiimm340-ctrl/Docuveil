@@ -65,6 +65,8 @@ class Backup {
             'file_name': d.fileName,
             'copy_of': d.copyOf,
             'added_at': d.addedAt?.millisecondsSinceEpoch,
+            'source_path': d.sourcePath,
+            'sha256': d.sha256,
           },
     ];
     final meta = {for (final k in _metaKeys) k: await Vault.readMeta(k)};
@@ -132,6 +134,8 @@ class Backup {
           addedAt: d['added_at'] == null
               ? null
               : DateTime.fromMillisecondsSinceEpoch(d['added_at'] as int),
+          sourcePath: d['source_path'] as String?,
+          sha256: d['sha256'] as String?,
         ),
       );
       d['copy_of'] == null ? papers++ : copies++;
