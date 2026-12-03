@@ -20,6 +20,11 @@ void main() {
       expect(scanForHiddenScript('a.pdf', b('%PDF-1.7 /Type /Page /Font')), isEmpty);
     });
 
+    test('an opening page set by the PDF writer is not an action', () {
+      expect(scanForHiddenScript('a.pdf', b('%PDF-1.3 /Type /Catalog /OpenAction [3 0 R /FitH null]')), isEmpty);
+      expect(scanForHiddenScript('a.pdf', b('%PDF-1.3 /OpenAction 9 0 R')).single.what, contains('runs when opened'));
+    });
+
     test('finds a macro in an Office zip, and a disguised program', () {
       final zip = b('PK\x03\x04....word/vbaProject.bin....');
       expect(scanForHiddenScript('a.docm', zip).single.what, contains('macro'));

@@ -26,15 +26,17 @@ class AddSourceScreen extends StatefulWidget {
 
 class _AddSourceScreenState extends State<AddSourceScreen> {
   static const _types = [
+    'Find out for me',
     'Aadhaar-style ID',
     'PAN-style card',
     'Marksheet',
     'Insurance policy',
     'Certificate',
   ];
-  String _type = 'Marksheet';
+  String _type = 'Find out for me';
 
-  static const _docTypes = {
+  static const _docTypes = <String, DocType?>{
+    'Find out for me': null,
     'Aadhaar-style ID': DocType.aadhaar,
     'PAN-style card': DocType.pan,
     'Marksheet': DocType.marksheet,
@@ -44,14 +46,26 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
 
   /// Pick a file, read it, and go to the check step.
   Future<void> _takePhoto() async {
-    final draft = await Intake.fromCamera(_docTypes[_type]!);
-    if (draft != null && mounted) context.go('/add/check');
+    try {
+      final draft = await Intake.fromCamera(_docTypes[_type]);
+      if (draft != null && mounted) context.go('/add/check');
+    } on UnknownType catch (e) {
+      if (mounted) _cannotTell(e);
+    }
   }
 
   Future<void> _pickFile() async {
-    final draft = await Intake.pickAndRead(_docTypes[_type]!);
-    if (draft != null && mounted) context.go('/add/check');
+    try {
+      final draft = await Intake.pickAndRead(_docTypes[_type]);
+      if (draft != null && mounted) context.go('/add/check');
+    } on UnknownType catch (e) {
+      if (mounted) _cannotTell(e);
+    }
   }
+
+  void _cannotTell(UnknownType e) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+  );
 
   void _notYet(String what) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(

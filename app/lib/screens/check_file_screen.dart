@@ -24,7 +24,8 @@ class CheckFileScreen extends StatefulWidget {
 }
 
 class _CheckFileScreenState extends State<CheckFileScreen> {
-  static const _types = {
+  static const _types = <String, DocType?>{
+    'Find out for me': null,
     'Aadhaar-style ID': DocType.aadhaar,
     'PAN-style card': DocType.pan,
     'Marksheet': DocType.marksheet,
@@ -32,30 +33,42 @@ class _CheckFileScreenState extends State<CheckFileScreen> {
     'Certificate': DocType.certificate,
   };
 
-  String _type = 'Marksheet';
+  String _type = 'Find out for me';
   IntakeDraft? _file;
   VaultDoc? _original;
   bool _busy = false;
 
   List<VaultDoc> get _originals => [
     for (final v in Vault.originals)
-      if (!v.isDemo && v.doc.type == _types[_type]) v,
+      if (!v.isDemo && v.doc.type == (_file?.type ?? _types[_type])) v,
   ];
 
   Future<void> _pick() async {
     setState(() => _busy = true);
     try {
-      final d = await Intake.pickAndRead(_types[_type]!, forAdd: false);
+      final IntakeDraft? d;
+      try {
+        d = await Intake.pickAndRead(_types[_type], forAdd: false);
+      } on UnknownType catch (e) {
+        if (mounted) _cannotTell(e);
+        return;
+      }
       if (d == null) return;
+      final got = d;
       setState(() {
         _file = d;
-        _original = Intake.likelyOriginal(d) ??
-            (Intake.candidatesFor(d).isEmpty ? null : Intake.candidatesFor(d).first);
+        _type = _types.entries.firstWhere((e) => e.value == got.type).key;
+        _original = Intake.likelyOriginal(got) ??
+            (Intake.candidatesFor(got).isEmpty ? null : Intake.candidatesFor(got).first);
       });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  void _cannotTell(UnknownType e) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+  );
 
   @override
   Widget build(BuildContext context) {

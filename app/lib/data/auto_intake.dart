@@ -1,0 +1,393 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' as hash;
+import 'package:docuveil_engine/docuveil_engine.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import 'audit_rows.dart' show docTitle;
+import 'intake.dart';
+import 'ocr_service.dart';
+import 'profile.dart';
+import 'reminders.dart';
+import 'safety_center.dart';
+import 'vault.dart';
+
+/// What the app did with one new file it found.
+class FoundFile {
+  const FoundFile({
+    required this.at,
+    required this.name,
+    required this.path,
+    required this.outcome,
+    this.bad = false,
+    this.paperId,
+  });
+
+  final DateTime at;
+  final String name;
+  final String path;
+
+  /// One sentence for the owner, e.g. "Filed as a new PAN-style card".
+  final String outcome;
+
+  /// Needs the owner's attention (tampering, hidden code).
+  final bool bad;
+
+  /// The paper it was filed as, to open it.
+  final String? paperId;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toIso8601String(),
+    'name': name,
+    'path': path,
+    'outcome': outcome,
+    'bad': bad,
+    'paper': paperId,
+  };
+
+  static FoundFile fromJson(Map<String, Object?> j) => FoundFile(
+    at: DateTime.parse(j['at'] as String),
+    name: j['name'] as String,
+    path: j['path'] as String,
+    outcome: j['outcome'] as String,
+    bad: j['bad'] == true,
+    paperId: j['paper'] as String?,
+  );
+}
+
+/// On Android, reading Downloads and Documents needs "All files access",
+/// which only the owner can switch on in system settings.
+class StorageAccess {
+  StorageAccess._();
+
+  static const _channel = MethodChannel('docuveil/storage');
+  static bool granted = false;
+
+  static bool get needed => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static Future<bool> check() async {
+    if (!needed) return granted = true;
+    try {
+      return granted = await _channel.invokeMethod<bool>('granted') ?? false;
+    } catch (_) {
+      return granted = false;
+    }
+  }
+
+  /// Opens the system page where the owner allows it.
+  static Future<void> request() async {
+    if (needed) await _channel.invokeMethod('request');
+  }
+}
+
+/// Finds files that appear in the owner's usual folders (downloaded, saved,
+/// scanned) and checks each one without being asked: a safety scan for every
+/// file; for one of the owner's paper types, it is read, its type worked out,
+/// and it is filed as a new paper or as a copy of one already kept (compared
+/// field by field). The owner is told by a notification and in the list.
+///
+/// Only files that appear after this was switched on are handled, so the
+/// owner's whole Documents folder is not read on the first start. Only the
+/// top level of each folder, not sub-folders. While the app is open.
+class AutoIntake {
+  AutoIntake._();
+
+  static const _keyPrefs = 'auto_intake';
+  static const _keyLog = 'auto_intake_log';
+  static const maxBytes = 25 * 1024 * 1024;
+  static const interval = Duration(minutes: 5);
+
+  /// Office and other files that get only the safety scan.
+  static const scanOnly = {'doc', 'docx', 'docm', 'xls', 'xlsx', 'xlsm', 'ppt', 'pptx', 'pptm', 'rtf'};
+
+  static bool enabled = true;
+
+  /// Files changed before this time are left alone.
+  static DateTime? since;
+
+  static final ValueNotifier<List<FoundFile>> found = ValueNotifier(const []);
+
+  /// Path -> SHA-256 of files already handled.
+  static final Map<String, String> _seen = {};
+  static final _subs = <StreamSubscription<FileSystemEvent>>[];
+  static final Map<String, Timer> _waiting = {};
+  static Timer? _timer;
+  static Future<void> _queue = Future.value();
+  static int _notifyId = 200000;
+
+  static bool get supported =>
+      !kIsWeb &&
+      const {TargetPlatform.windows, TargetPlatform.android}.contains(defaultTargetPlatform);
+
+  /// Folders to watch instead of the owner's, in tests.
+  @visibleForTesting
+  static List<Directory>? testFolders;
+
+  /// The folders watched for new files.
+  static List<Directory> folders() {
+    if (testFolders != null) return testFolders!;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (!StorageAccess.granted) return const [];
+      return [
+        for (final d in ['/storage/emulated/0/Download', '/storage/emulated/0/Documents'])
+          if (Directory(d).existsSync()) Directory(d),
+      ];
+    }
+    final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+    if (home == null) return const [];
+    final out = <Directory>[];
+    for (final name in ['Downloads', 'Documents', 'Desktop', 'OneDrive/Documents', 'OneDrive/Desktop']) {
+      final d = Directory(p.join(home, name));
+      if (d.existsSync()) out.add(d);
+    }
+    return out;
+  }
+
+  static Future<void> load() async {
+    final prefs = await Vault.readMeta(_keyPrefs);
+    if (prefs is Map) {
+      enabled = prefs['enabled'] != false;
+      final s = prefs['since'];
+      since = s is String ? DateTime.tryParse(s) : null;
+      final seen = prefs['seen'];
+      if (seen is Map) _seen.addAll(seen.map((k, v) => MapEntry('$k', '$v')));
+    }
+    final log = await Vault.readMeta(_keyLog);
+    if (log is List) {
+      found.value = [
+        for (final j in log)
+          if (j is Map) FoundFile.fromJson(Map<String, Object?>.from(j)),
+      ];
+    }
+  }
+
+  static Future<void> _save() async {
+    // Keep the newest entries only, so the record stays small.
+    final seen = _seen.entries.toList();
+    if (seen.length > 3000) {
+      _seen
+        ..clear()
+        ..addEntries(seen.sublist(seen.length - 3000));
+    }
+    await Vault.saveMeta(_keyPrefs, {
+      'enabled': enabled,
+      'since': since?.toIso8601String(),
+      'seen': _seen,
+    });
+    await Vault.saveMeta(_keyLog, [for (final f in found.value.take(100)) f.toJson()]);
+  }
+
+  static Future<void> setEnabled(bool on) async {
+    enabled = on;
+    if (on) {
+      since ??= DateTime.now();
+      await start();
+    } else {
+      stop();
+    }
+    await _save();
+  }
+
+  /// Start watching (when switched on): check what appeared while the app
+  /// was closed, then on every folder change and every [interval].
+  static Future<void> start() async {
+    if (!supported || !enabled || Vault.unreadable) return;
+    await StorageAccess.check();
+    stop();
+    if (since == null) {
+      since = DateTime.now();
+      await _save();
+    }
+    unawaited(scanNow());
+    _timer = Timer.periodic(interval, (_) => scanNow());
+    for (final dir in folders()) {
+      _subs.add(
+        dir.watch().listen((e) {
+          if (e.type == FileSystemEvent.delete) return;
+          final path = e is FileSystemMoveEvent ? (e.destination ?? e.path) : e.path;
+          // Downloads and saves write in pieces: wait until the file settles.
+          _waiting[path]?.cancel();
+          _waiting[path] = Timer(const Duration(seconds: 3), () {
+            _waiting.remove(path);
+            _enqueue(File(path));
+          });
+        }, onError: (_) {}),
+      );
+    }
+  }
+
+  static void stop() {
+    _timer?.cancel();
+    _timer = null;
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+    for (final t in _waiting.values) {
+      t.cancel();
+    }
+    _waiting.clear();
+  }
+
+  /// Check every new file in the folders. With [existing], also files from
+  /// before watching started (the owner asked for it).
+  static Future<int> scanNow({bool existing = false}) async {
+    var handled = 0;
+    for (final dir in folders()) {
+      List<FileSystemEntity> items;
+      try {
+        items = dir.listSync();
+      } catch (_) {
+        continue;
+      }
+      for (final f in items.whereType<File>()) {
+        if (await _enqueue(f, existing: existing) != null) handled++;
+      }
+    }
+    return handled;
+  }
+
+  static Future<FoundFile?> _enqueue(File f, {bool existing = false}) {
+    final done = _queue.then((_) => handle(f, existing: existing));
+    _queue = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  /// True for files this looks at: right kind, settled, not the app's own.
+  static bool wanted(String path) {
+    final name = p.basename(path).toLowerCase();
+    if (name.startsWith('.') || name.startsWith('~\$')) return false;
+    final ext = p.extension(name).replaceFirst('.', '');
+    return Intake.readable.contains(ext) || scanOnly.contains(ext);
+  }
+
+  /// Check one file. Returns what was done, or null when it was skipped
+  /// (not a kind of file we read, already handled, older than [since]).
+  static Future<FoundFile?> handle(File file, {bool existing = false, OcrEngine? ocr}) async {
+    if (!enabled || Vault.unreadable || !wanted(file.path)) return null;
+    final FileStat stat;
+    try {
+      stat = file.statSync();
+    } catch (_) {
+      return null;
+    }
+    if (stat.type != FileSystemEntityType.file || stat.size == 0 || stat.size > maxBytes) return null;
+    // A copied file keeps its old modified time; on Windows `changed` is when
+    // the file was created here, so take whichever is later.
+    final arrived = stat.changed.isAfter(stat.modified) ? stat.changed : stat.modified;
+    if (!existing && since != null && arrived.isBefore(since!)) return null;
+
+    final path = file.path;
+    final key = p.normalize(path).toLowerCase();
+    // A file a paper was added from belongs to the watcher.
+    if (Vault.docs.value.any((v) => v.sourcePath != null && p.normalize(v.sourcePath!).toLowerCase() == key)) {
+      return null;
+    }
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      return null; // still being written, or locked: the next event retries
+    }
+    final sha = hash.sha256.convert(bytes).toString();
+    if (_seen[key] == sha) return null;
+    _seen[key] = sha;
+    if (Vault.docs.value.any((v) => v.sha256 == sha)) {
+      await _save();
+      return null; // the very same file is already kept
+    }
+
+    final name = p.basename(path);
+    final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
+    final text = Intake.readable.contains(ext)
+        ? await Intake.readText(ext, bytes, ocr ?? OcrEngine.forPlatform())
+        : const FileText('');
+    final safety = SafetyLog.check(name, path, bytes, text.text);
+
+    FoundFile result;
+    final guess = detectType(text.text);
+    if (guess.confident && guess.type != DocType.passport) {
+      result = await _file(guess.type!, name, path, bytes, text);
+    } else {
+      result = FoundFile(
+        at: DateTime.now(),
+        name: name,
+        path: path,
+        outcome: safety.scripts.isEmpty ? 'Checked: not one of your paper types, nothing unsafe found.' : '',
+      );
+    }
+    if (safety.scripts.isNotEmpty) {
+      final what = safety.scripts.map((s) => s.what).join('; ');
+      result = FoundFile(
+        at: result.at,
+        name: name,
+        path: path,
+        outcome: [
+          'Contains hidden code ($what). Do not open it unless you trust the sender.',
+          if (result.outcome.isNotEmpty) result.outcome,
+        ].join(' '),
+        bad: true,
+        paperId: result.paperId,
+      );
+      await _notify('A new file contains hidden code', '$name: do not open it unless you trust the sender.');
+    }
+    found.value = [result, ...found.value];
+    await _save();
+    return result;
+  }
+
+  /// File a paper: as a copy of the original with the same document number,
+  /// else as a new original. Values are kept out of notifications, which
+  /// can show on a locked screen.
+  static Future<FoundFile> _file(DocType type, String name, String path, Uint8List bytes, FileText text) async {
+    final draft = Intake.draftFor(type, name, bytes, text)..sourcePath = path;
+    final original = Intake.likelyOriginal(draft);
+    final title = docTitle(type);
+    if (original == null) {
+      draft.copyOf = null;
+      final saved = await Intake.save(draft, location: Profile.deviceName);
+      final unread = draft.unread.map(fieldLabel).join(', ');
+      await _notify('New paper filed', 'A $title was found in ${p.basename(p.dirname(path))} and filed.');
+      return FoundFile(
+        at: DateTime.now(),
+        name: name,
+        path: path,
+        paperId: saved.doc.id,
+        outcome: [
+          'Filed as a new $title.',
+          if (draft.fromScan) 'Read from a scan: check its details once.',
+          if (unread.isNotEmpty) 'Could not read: $unread.',
+        ].join(' '),
+      );
+    }
+    draft.copyOf = original.doc.id;
+    final report = Intake.compareWith(original, draft);
+    final saved = await Intake.save(draft, location: Profile.deviceName);
+    final fields = report.changes.map((c) => fieldLabel(c.field)).join(', ');
+    final (outcome, bad) = switch (report.verdict) {
+      Verdict.harmless || Verdict.unchanged => ('Filed as a copy of your $title. It matches your original.', false),
+      Verdict.review => ('Filed as a copy of your $title. Some details may differ ($fields): please compare.', false),
+      Verdict.tampered => ('Filed as a copy of your $title. $fields changed: this looks like tampering.', true),
+    };
+    await _notify(
+      switch (report.verdict) {
+        Verdict.harmless || Verdict.unchanged => 'Copy checked: matches',
+        Verdict.review => 'Copy checked: please compare',
+        Verdict.tampered => 'Copy checked: looks tampered',
+      },
+      'A copy of your $title was found. ${{Verdict.harmless, Verdict.unchanged}.contains(report.verdict) ? 'It matches your original.' : 'Changed: $fields.'}',
+    );
+    return FoundFile(at: DateTime.now(), name: name, path: path, paperId: saved.doc.id, outcome: outcome, bad: bad);
+  }
+
+  static Future<void> _notify(String title, String body) async {
+    try {
+      await Reminders.showNow(_notifyId++, title, body);
+    } catch (e) {
+      debugPrint('notification failed: $e');
+    }
+  }
+}

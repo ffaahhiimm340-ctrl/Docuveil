@@ -8,7 +8,6 @@ import '../data/derived.dart' show placeKindOf;
 import '../data/profile.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
-import '../data/watcher.dart' show Watcher;
 import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -125,7 +124,10 @@ class _PairScreenState extends State<PairScreen> {
   @override
   void initState() {
     super.initState();
-    SyncService.instance.secretOrCreate().then((s) {
+    SyncService.instance.secretOrCreate().then((s) async {
+      // On the computer that runs the relay, start it first, so the code
+      // carries its address and the phone can sync straight away.
+      await SyncService.instance.ensureLocalRelay();
       if (mounted) setState(() => _shown = SyncService.instance.pairingText());
     });
   }
@@ -348,7 +350,7 @@ class _SyncCardState extends State<_SyncCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (Watcher.supported) ...[
+          if (SyncService.canHostRelay) ...[
             AppButton.secondary(
               'Use this computer as the relay',
               onPressed: _busy ? null : _useThisComputer,

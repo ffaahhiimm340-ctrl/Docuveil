@@ -7,7 +7,7 @@ Regenerate the files with `dataset/.venv/Scripts/python dataset/make_demo_pack.p
 ## Before the demo (about 10 minutes)
 
 1. **Same Wi-Fi.** The PC and the phone must be on the same Wi-Fi. College networks sometimes block devices from reaching each other; a phone hotspot that the PC joins avoids that.
-2. **Start the relay on the PC.** Run `powershell -ExecutionPolicy Bypass -File scripts\start-relay.ps1` and leave the window open. If Windows asks whether Python may use the network, allow it on private networks.
+2. **The relay on the PC** starts by itself when the PC app shows the pairing code (a minimised window; leave it open). To start it by hand: `powershell -ExecutionPolicy Bypass -File scripts\start-relay.ps1`. If Windows asks whether Python may use the network, allow it on private networks.
 3. **Open the Windows app** and set a PIN.
 4. **On the PC:** go to Settings → Devices and sync → **Use this computer as the relay**. It should say "Relay found".
 5. **Link the phone:** on the PC, go to Add a device; on the phone, go to Devices and sync → Add a device → Scan it with the camera. Both screens should show the same pairing check code.
@@ -27,6 +27,7 @@ Regenerate the files with `dataset/.venv/Scripts/python dataset/make_demo_pack.p
 | 8 | Safety check | Check a file → `9_offer_letter_with_macro.docm` | "This Office file contains a macro" |
 | 9 | Photo capture | Phone: Add → Scan with the camera → photograph a demo file on the PC screen | Fields read from the photo |
 | 10 | Backup | Settings → Backup and restore → Make a backup | A recovery code to write down, and an encrypted file |
+| 11 | **Fully automatic** | Copy `4_aadhaar.pdf`, then `2_marksheet_edited.pdf`, into the PC's Downloads folder (or download them) with the app open. Nothing else | Within about 5 s each: a notification ("New paper filed", "Copy checked: looks tampered"); Settings → Automatic checks lists what was found. On the phone, allow "All files access" there first |
 
 ## If something goes wrong
 

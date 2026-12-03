@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart' as hash;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'auto_intake.dart' show StorageAccess;
 import 'intake.dart';
 import 'ocr_service.dart';
 import 'profile.dart';
@@ -18,8 +19,9 @@ class MissingFile {
   final String path;
 }
 
-/// Re-checks the files papers were added from (desktop only: Android gives
-/// apps a temporary copy, not the original's location). Runs at start-up,
+/// Re-checks the files papers were added from: on desktop, and on Android
+/// for files found in Download/Documents once "All files access" is allowed
+/// (a file picked by hand is only a temporary copy there). Runs at start-up,
 /// every [interval] while the app is open, and when a watched folder changes.
 /// It does not run while the app is closed.
 class Watcher {
@@ -41,11 +43,12 @@ class Watcher {
 
   static bool get supported =>
       !kIsWeb &&
-      const {
-        TargetPlatform.windows,
-        TargetPlatform.linux,
-        TargetPlatform.macOS,
-      }.contains(defaultTargetPlatform);
+      (const {
+            TargetPlatform.windows,
+            TargetPlatform.linux,
+            TargetPlatform.macOS,
+          }.contains(defaultTargetPlatform) ||
+          (defaultTargetPlatform == TargetPlatform.android && StorageAccess.granted));
 
   /// The newest record for each watched file, so a file already re-checked
   /// is compared from its latest version and not reported twice.
