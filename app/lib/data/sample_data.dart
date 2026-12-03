@@ -229,7 +229,7 @@ class SampleData {
         title: 'Ransomware guard warning',
         text: '${DecoyGuard.alarm.value} Stop syncing and check this computer.',
       ),
-    ...syncAlerts(SyncService.instance.alerts.value),
+    ...syncAlerts(SyncService.instance.alerts.value, SyncService.instance.paperIds),
     ...alertsFrom(papers, renewalsFrom(allSources, DateTime.now())),
   ];
 

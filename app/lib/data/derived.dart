@@ -1,5 +1,5 @@
 import 'package:docuveil_engine/docuveil_engine.dart'
-    show DivergenceAlert, ExtractedDoc, Urgency, normalizeDate;
+    show DivergenceAlert, ExtractedDoc, Urgency, fieldLabel, normalizeDate;
 
 import '../models/models.dart';
 import '../theme/app_colors.dart';
@@ -142,7 +142,13 @@ List<AlertItem> alertsFrom(
 
 /// Alerts for copies on the owner's other devices that disagree with this
 /// one. They cannot say which copy is right, so they lead to the Devices page.
-List<AlertItem> syncAlerts(List<DivergenceAlert> found) => [
+///
+/// Device names are never sent to the relay, so the other device is not named.
+/// [paperIds] maps each alert to the paper on this device, to open it.
+List<AlertItem> syncAlerts(
+  List<DivergenceAlert> found, [
+  Map<String, String> paperIds = const {},
+]) => [
   for (final a in found)
     AlertItem(
       group: switch (a.urgency) {
@@ -152,7 +158,12 @@ List<AlertItem> syncAlerts(List<DivergenceAlert> found) => [
       },
       tone: a.urgency == Urgency.immediate ? Tone.bad : Tone.look,
       title: 'A copy differs on another device',
-      text: a.summary(),
+      text:
+          'Your copy on another of your devices differs from this one in: '
+          '${a.changedFields.map(fieldLabel).join(', ')}. Compare the two to see which is right.',
+      // Urgent alerts open "what changed"; this one cannot say which copy is
+      // right, so it opens the paper only when it is not urgent.
+      paperId: a.urgency == Urgency.immediate ? null : paperIds[a.docTag],
     ),
 ];
 

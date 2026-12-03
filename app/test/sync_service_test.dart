@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:docuveil/data/derived.dart';
 import 'package:docuveil/data/pin_lock.dart';
@@ -73,9 +74,16 @@ void main() {
     expect(r.alerts.single.changedFields, ['cgpa']);
 
     final items = syncAlerts(r.alerts);
-    expect(items.single.text, contains('cgpa'));
+    expect(items.single.text, contains('CGPA'));
+    expect(items.single.text, contains('another of your devices'));
+    expect(items.single.text, isNot(contains('dev-')));
     expect(r.alerts.single.urgency, isNot(Urgency.low));
     expect(items.single.paperId, isNull); // cannot say which copy is right
+  });
+
+  test('sample papers are never sent to the relay', () async {
+    final r = await a.syncNow([marksheet('8.74', id: 'demo-marksheet')]);
+    expect(r.pushed, 0);
   });
 
   test('a reformatted copy raises nothing', () async {
@@ -90,6 +98,34 @@ void main() {
     for (final plain in ['cgpa', '8.74', 'Asha', 'S482913', 'marksheet']) {
       expect(all.contains(plain), isFalse, reason: plain);
     }
+  });
+
+  test('the pairing code can carry the relay address, so scanning sets it', () async {
+    final c = SyncService(store: MemoryPinStore(), client: fakeRelay([]));
+    await c.load();
+    await c.join(a.pairingText()); // a has a relay set in setUp
+    expect(c.relayUrl, 'http://relay.test');
+    expect(c.secret!.key, a.secret!.key);
+    // A code without an address still works, and keeps any address set.
+    final d = SyncService(store: MemoryPinStore());
+    await d.load();
+    await d.setRelayUrl('http://mine.test');
+    await d.join(a.secret!.encode());
+    expect(d.relayUrl, 'http://mine.test');
+  });
+
+  test('automatic sync reports what it found, and failures without throwing', () async {
+    await a.syncNow([marksheet('8.74', id: 'x')]);
+    await b.autoTick([marksheet('9.40', id: 'y')]);
+    expect(b.status.value, contains('1 paper differ'));
+    final offline = SyncService(
+      store: MemoryPinStore(),
+      client: MockClient((_) async => throw const SocketException('no route')),
+    );
+    await offline.load();
+    await offline.join(a.pairingText());
+    await offline.autoTick([marksheet('8.74')]);
+    expect(offline.status.value, contains('Could not reach the relay'));
   });
 
   test('a damaged code is refused and unpaired devices cannot sync', () async {

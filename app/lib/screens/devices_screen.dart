@@ -8,6 +8,7 @@ import '../data/derived.dart' show placeKindOf;
 import '../data/profile.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
+import '../data/watcher.dart' show Watcher;
 import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -125,7 +126,7 @@ class _PairScreenState extends State<PairScreen> {
   void initState() {
     super.initState();
     SyncService.instance.secretOrCreate().then((s) {
-      if (mounted) setState(() => _shown = s.encode());
+      if (mounted) setState(() => _shown = SyncService.instance.pairingText());
     });
   }
 
@@ -259,6 +260,34 @@ class _SyncCardState extends State<_SyncCard> {
     super.dispose();
   }
 
+  /// Point this device at a relay started on this computer
+  /// (scripts/start-relay.ps1), using its address on the local network.
+  Future<void> _useThisComputer() async {
+    setState(() => _busy = true);
+    try {
+      final ip = await SyncService.lanAddress();
+      if (ip == null) {
+        setState(() {
+          _bad = true;
+          _message = 'This computer is not on a network.';
+        });
+        return;
+      }
+      final url = 'http://$ip:8765';
+      final ok = await SyncService.instance.relayAnswers(url);
+      await SyncService.instance.setRelayUrl(url);
+      _url.text = url;
+      setState(() {
+        _bad = !ok;
+        _message = ok
+            ? 'Relay found at $url. Show the pairing code again and scan it on your phone: it carries this address.'
+            : 'No relay answered at $url. Start it with scripts\\start-relay.ps1, then try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _sync() async {
     final sync = SyncService.instance;
     setState(() => _busy = true);
@@ -319,6 +348,22 @@ class _SyncCardState extends State<_SyncCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (Watcher.supported) ...[
+            AppButton.secondary(
+              'Use this computer as the relay',
+              onPressed: _busy ? null : _useThisComputer,
+            ),
+            const SizedBox(height: 8),
+          ],
+          ValueListenableBuilder(
+            valueListenable: SyncService.instance.status,
+            builder: (context, s, _) => s == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(s, style: AppText.small),
+                  ),
+          ),
           Text('Relay address', style: AppText.bodyBold),
           const SizedBox(height: 4),
           TextField(

@@ -86,6 +86,7 @@ Future<void> _openVault() async {
     await Reminders.init();
     await Reminders.reschedule();
     unawaited(Watcher.start());
+    SyncService.instance.startAuto(() => Vault.originals);
   } catch (e) {
     debugPrint('Vault database not available: $e');
   }
