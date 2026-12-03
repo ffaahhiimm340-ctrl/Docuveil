@@ -82,7 +82,7 @@ class DevicesScreen extends StatelessWidget {
     return PageScaffold(
       title: 'Devices and sync',
       subtitle: wide
-          ? 'The phones, laptops and cloud accounts that keep your papers safe.'
+          ? 'The phones and computers that keep your papers safe.'
           : null,
       backTo: '/settings',
       maxWidth: wide ? 1180 : 640,

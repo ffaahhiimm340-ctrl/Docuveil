@@ -18,8 +18,30 @@ class AppShell extends StatelessWidget {
 
   static const _tabRoots = {'/', '/papers', '/alerts', '/audit'};
 
+  /// Where the system Back button goes: one level up (`/papers/x/changed`
+  /// to `/papers/x`, `/alerts` to Home). Only Home leaves the app.
+  static String? backFrom(String location) {
+    if (location == '/') return null;
+    final parts = location.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.length <= 1) return '/';
+    return '/${parts.sublist(0, parts.length - 1).join('/')}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final up = backFrom(location);
+    // Screens are opened with go(), so there is no page below to pop to:
+    // without this, Android's Back closed the whole app.
+    return PopScope(
+      canPop: up == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && up != null) context.go(up);
+      },
+      child: _layout(context),
+    );
+  }
+
+  Widget _layout(BuildContext context) {
     if (Breakpoints.isWide(context)) {
       return Scaffold(
         backgroundColor: AppColors.bg,

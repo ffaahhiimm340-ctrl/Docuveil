@@ -49,7 +49,7 @@ class WelcomeScreen extends StatelessWidget {
                               Icons.check_circle_outline_rounded,
                             ),
                             title: 'We watch your papers',
-                            subtitle: 'On your phone, laptop and cloud.',
+                            subtitle: 'On your phone and your computer.',
                           ),
                           RowTile(
                             leading: IconTile(Icons.warning_amber_rounded),

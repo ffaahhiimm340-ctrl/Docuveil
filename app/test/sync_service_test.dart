@@ -81,6 +81,12 @@ void main() {
     expect(items.single.paperId, isNull); // cannot say which copy is right
   });
 
+  test('an unchanged paper is sent once, not on every sync', () async {
+    expect((await a.syncNow([marksheet('8.74', id: 'x')])).pushed, 1);
+    expect((await a.syncNow([marksheet('8.74', id: 'x')])).pushed, 0);
+    expect((await a.syncNow([marksheet('9.40', id: 'x')])).pushed, 1);
+  });
+
   test('sample papers are never sent to the relay', () async {
     final r = await a.syncNow([marksheet('8.74', id: 'demo-marksheet')]);
     expect(r.pushed, 0);

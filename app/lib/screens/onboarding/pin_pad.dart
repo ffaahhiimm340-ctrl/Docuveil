@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
@@ -39,8 +40,52 @@ class _PinPadState extends State<PinPad> {
     setState(() => _digits = _digits.substring(0, _digits.length - 1));
   }
 
+  final _focus = FocusNode(debugLabel: 'PIN keys');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// Typing on a keyboard: digits (top row or number pad) and Backspace.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.backspace) {
+      _back();
+      return KeyEventResult.handled;
+    }
+    final ch = e.character;
+    if (ch != null && RegExp(r'^[0-9]$').hasMatch(ch)) {
+      _add(ch);
+      return KeyEventResult.handled;
+    }
+    final pad = {
+      LogicalKeyboardKey.numpad0: '0', LogicalKeyboardKey.numpad1: '1',
+      LogicalKeyboardKey.numpad2: '2', LogicalKeyboardKey.numpad3: '3',
+      LogicalKeyboardKey.numpad4: '4', LogicalKeyboardKey.numpad5: '5',
+      LogicalKeyboardKey.numpad6: '6', LogicalKeyboardKey.numpad7: '7',
+      LogicalKeyboardKey.numpad8: '8', LogicalKeyboardKey.numpad9: '9',
+    };
+    final d = pad[e.logicalKey];
+    if (d != null) {
+      _add(d);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: _pad(),
+    );
+  }
+
+  Widget _pad() {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -151,6 +196,7 @@ class _Key extends StatelessWidget {
           customBorder: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
+          canRequestFocus: false,
           onTap: () {
             if (k == 'del') {
               onDelete();

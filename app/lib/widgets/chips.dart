@@ -67,7 +67,7 @@ class LocChip extends StatelessWidget {
 
   static String _short(PaperCopy c) => switch (c.kind) {
     PlaceKind.phone => 'Phone',
-    PlaceKind.laptop => 'Laptop',
+    PlaceKind.laptop => 'Computer',
     PlaceKind.cloud => c.placeName,
   };
 

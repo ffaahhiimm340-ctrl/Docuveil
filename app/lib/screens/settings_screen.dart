@@ -25,20 +25,10 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _fingerprint = true;
-  bool _alerts = true;
-  bool _wifiOnly = false;
 
   @override
   Widget build(BuildContext context) {
     final wide = Breakpoints.isWide(context);
-
-    Widget sw(String title, bool v, ValueChanged<bool> on, {String? sub}) =>
-        RowTile(
-          title: title,
-          subtitle: sub,
-          trailing: Switch(value: v, onChanged: on),
-        );
 
     Widget link(IconData icon, String title, String route, {String? sub}) =>
         RowTile(
@@ -72,26 +62,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const TextSizeChoice(),
             ],
           ),
-        ),
-        ListGroup(
-          children: [
-            sw(
-              'Fingerprint unlock',
-              _fingerprint,
-              (v) => setState(() => _fingerprint = v),
-            ),
-            sw(
-              'Alerts on this device',
-              _alerts,
-              (v) => setState(() => _alerts = v),
-              sub: 'Changes, renewals, backups',
-            ),
-            sw(
-              'Sync only on Wi-Fi',
-              _wifiOnly,
-              (v) => setState(() => _wifiOnly = v),
-            ),
-          ],
         ),
         ListGroup(
           children: [
@@ -360,8 +330,9 @@ class HelpScreen extends StatelessWidget {
   static const _faq = {
     'How do you know a paper changed?': 'When you add a paper we read its details (name, number, date) and save them as your original. Every copy is read the same way and compared, detail by detail.',
     'What is the ring on each paper?': 'Each piece of the ring is one detail on the paper. If one detail changes, only that piece turns red, so you can see exactly what changed.',
+    'Does it check new files by itself?': 'Yes, while the app is open: new files in Downloads, Documents and Desktop (on a phone: Download and Documents, after you allow file access) get a safety check, and papers are filed and compared. Settings, Automatic checks.',
     'Is a re-scan counted as a change?': 'No. Saving again, scanning again or shrinking a file does not change what is written on it, so it is ignored as harmless.',
-    'What if I lose my phone?': 'Your papers are also on your other devices and cloud. Remove the lost phone under Devices and sync and its access stops.',
+    'What if I lose my phone?': 'Your papers stay on your other linked devices. Make a backup (Settings, Backup and restore) so you can restore them on a new phone with your recovery code.',
     'Why only fake documents in tests?': 'Docuveil is a research project. All testing uses made-up documents so no real identity paper is ever used.',
   };
 
@@ -381,7 +352,7 @@ class HelpScreen extends StatelessWidget {
               Text('Your papers stay with you', style: AppText.t2),
               const SizedBox(height: 4),
               Text(
-                'Papers are stored only on your own devices and your own cloud. Our server never sees them. It only passes along scrambled codes, so it cannot tell which paper an alert is about.',
+                'Papers are stored only on your own devices, encrypted. The sync server never sees them. It only passes along scrambled codes, so it cannot tell which paper an alert is about.',
                 style: AppText.body,
               ),
             ],
@@ -413,7 +384,7 @@ class HelpScreen extends StatelessWidget {
         AppButton.secondary(
           'Delete everything from this device',
           danger: true,
-          onPressed: () {},
+          onPressed: () => context.go('/erase'),
         ),
       ],
     );

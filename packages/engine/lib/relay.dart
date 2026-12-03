@@ -41,26 +41,33 @@ class RelayClient {
   /// Send this device's fingerprint of a document. Returns the relay's
   /// sequence number for it.
   Future<int> push(FingerprintSet fp) async {
-    final res = await _http.post(
-      _url('fingerprints'),
-      headers: {'content-type': 'application/json'},
-      body: jsonEncode({'device_id': deviceId, ...fp.toJson()}),
-    );
+    final res = await _http
+        .post(
+          _url('fingerprints'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode({'device_id': deviceId, ...fp.toJson()}),
+        )
+        .timeout(timeout);
     if (res.statusCode != 200) throw RelayException(res.statusCode, res.body);
     return (jsonDecode(res.body) as Map<String, dynamic>)['seq'] as int;
   }
 
   /// Fingerprints the owner's other devices sent after [since].
   Future<List<RemoteEntry>> pull({int since = 0}) async {
-    final res = await _http.get(
-      _url('changes', {'device_id': deviceId, 'since': '$since'}),
-    );
+    final res = await _http
+        .get(_url('changes', {'device_id': deviceId, 'since': '$since'}))
+        .timeout(timeout);
     if (res.statusCode != 200) throw RelayException(res.statusCode, res.body);
     final list = (jsonDecode(res.body) as Map<String, dynamic>)['changes'] as List;
     return [
       for (final e in list) RemoteEntry.fromJson(e as Map<String, dynamic>),
     ];
   }
+
+  /// How long one request may take before it fails. Without a limit, a
+  /// connection that stalls (a phone changing networks) blocked every later
+  /// sync.
+  static const timeout = Duration(seconds: 15);
 
   void close() => _http.close();
 }

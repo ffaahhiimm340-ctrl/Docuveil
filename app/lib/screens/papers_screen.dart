@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/vault.dart';
 import '../data/derived.dart' show friendlyDate;
 import '../data/sample_data.dart';
 import '../models/models.dart';
@@ -179,8 +180,8 @@ class _PapersTable extends StatelessWidget {
                 head('Paper', flex: 3),
                 head('Status', flex: 3),
                 head('Phone'),
-                head('Laptop'),
-                head('Google Drive'),
+                head('Computer'),
+                if (Vault.showSamples) head('Google Drive'),
                 head('Last checked', flex: 3),
               ],
             ),
@@ -203,7 +204,7 @@ class _PapersTable extends StatelessWidget {
                     ),
                     Expanded(flex: 2, child: _cell(p, PlaceKind.phone)),
                     Expanded(flex: 2, child: _cell(p, PlaceKind.laptop)),
-                    Expanded(flex: 2, child: _cell(p, PlaceKind.cloud)),
+                    if (Vault.showSamples) Expanded(flex: 2, child: _cell(p, PlaceKind.cloud)),
                     Expanded(
                       flex: 3,
                       child: Text(_lastAdded(p), style: AppText.small),

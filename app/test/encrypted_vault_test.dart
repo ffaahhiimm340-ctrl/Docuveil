@@ -65,7 +65,7 @@ void main() {
     await s.put(paper());
     await s.close();
     final other = await open(VaultCipher.random());
-    expect(other.all(), throwsA(isA<SecretBoxAuthenticationError>()));
+    await expectLater(other.all(), throwsA(isA<SecretBoxAuthenticationError>()));
     await other.close();
   });
 
@@ -143,5 +143,19 @@ void main() {
       expect(d.problem, contains('type the details'));
       expect(d.fields['name'], '');
     });
+  });
+
+  test('long records are read back in pieces, and paper text is capped', () async {
+    final c = await VaultCipher.loadOrCreate(MemoryPinStore());
+    final db = await open(c);
+    final big = List.filled(1500000, 'x').join();
+    await db.saveMeta('big', big);
+    expect(await db.readMeta('big'), big);
+    await db.put(VaultDoc(
+      ExtractedDoc(id: 'book', type: DocType.marksheet, fields: const {}, text: big),
+      'This device',
+    ));
+    expect((await db.all()).single.doc.text.length, SqliteVaultStore.maxText);
+    await db.close();
   });
 }
