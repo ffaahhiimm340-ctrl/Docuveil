@@ -22,7 +22,7 @@ Regenerate the files with `dataset/.venv/Scripts/python dataset/make_demo_pack.p
 | 3 | Harmless re-scan | PC: Check a file → Marksheet → `3_marksheet_rescan.jpg` | "Matches your original"; formatting noise ignored |
 | 4 | Automatic watching | Open `1_marksheet_original.pdf`'s folder; replace the file with a copy of `2_marksheet_edited.pdf` under the same name | Within seconds: a changed copy and an alert, with nothing pressed |
 | 5 | **Consistency audit** (second contribution) | PC: add `4_aadhaar.pdf` (Aadhaar), `5_pan.pdf` (PAN), `6_marksheet_wrong_dob.pdf` (marksheet), `7_certificate_spelling.pdf` (certificate); open Check | Date of birth: needs fixing on the marksheet. Surname Verma/Varma: worth a look. "R." and "Rajesh": fine |
-| 6 | **Private cross-device sync** | Phone: Add → Marksheet → `2_marksheet_edited.pdf` as a new paper. Wait up to 30 seconds | Both devices: "A copy differs on another device: cgpa". The relay holds only random-looking tags |
+| 6 | **Private cross-device sync** | Phone: Add → Marksheet → `2_marksheet_edited.pdf` as a new paper. Wait up to 30 seconds | Both devices: "A copy differs on another device … differs in: CGPA". The relay holds only random-looking tags |
 | 7 | Reminders | Add `8_insurance_expiring.pdf` as an insurance policy | A renewal reminder in Alerts, Renewals and the system notifications |
 | 8 | Safety check | Check a file → `9_offer_letter_with_macro.docm` | "This Office file contains a macro" |
 | 9 | Photo capture | Phone: Add → Scan with the camera → photograph a demo file on the PC screen | Fields read from the photo |

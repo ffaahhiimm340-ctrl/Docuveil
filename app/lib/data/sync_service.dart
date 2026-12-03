@@ -196,7 +196,7 @@ class SyncService {
     final local = <String, FingerprintSet>{};
     final fields = <String>{};
     final docOf = <String, VaultDoc>{};
-    for (final v in docs) {
+    for (final v in docs.where((d) => !d.isDemo)) {
       final fp = fingerprint(
         s.key,
         ExtractedDoc(

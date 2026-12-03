@@ -74,9 +74,16 @@ void main() {
     expect(r.alerts.single.changedFields, ['cgpa']);
 
     final items = syncAlerts(r.alerts);
-    expect(items.single.text, contains('cgpa'));
+    expect(items.single.text, contains('CGPA'));
+    expect(items.single.text, contains('another of your devices'));
+    expect(items.single.text, isNot(contains('dev-')));
     expect(r.alerts.single.urgency, isNot(Urgency.low));
     expect(items.single.paperId, isNull); // cannot say which copy is right
+  });
+
+  test('sample papers are never sent to the relay', () async {
+    final r = await a.syncNow([marksheet('8.74', id: 'demo-marksheet')]);
+    expect(r.pushed, 0);
   });
 
   test('a reformatted copy raises nothing', () async {
