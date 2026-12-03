@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/pin_lock.dart';
+import '../../data/profile.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import 'pin_pad.dart';
@@ -37,6 +38,7 @@ class _SetLockScreenState extends State<SetLockScreen> {
       return;
     }
     await PinLock.setPin(pin);
+    await Profile.save();
     if (mounted) context.go('/');
   }
 
@@ -77,10 +79,19 @@ class _SetLockScreenState extends State<SetLockScreen> {
                   style: AppText.sub,
                 ),
                 const SizedBox(height: 14),
+                Text('Your first name (optional)', style: AppText.bodyBold),
+                const SizedBox(height: 4),
+                TextFormField(
+                  initialValue: Profile.name,
+                  onChanged: (v) => Profile.name = v.trim(),
+                  style: AppText.t3.copyWith(fontWeight: FontWeight.w400),
+                ),
+                const SizedBox(height: 14),
                 Text('Name this device', style: AppText.bodyBold),
                 const SizedBox(height: 4),
                 TextFormField(
-                  initialValue: "Asha's phone",
+                  initialValue: Profile.deviceName,
+                  onChanged: (v) => Profile.deviceName = v.trim().isEmpty ? Profile.defaultDeviceName : v.trim(),
                   style: AppText.t3.copyWith(fontWeight: FontWeight.w400),
                 ),
                 const SizedBox(height: 18),

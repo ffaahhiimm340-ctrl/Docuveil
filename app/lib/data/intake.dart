@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'ocr_service.dart';
+import 'profile.dart';
 import 'sync_service.dart' show paperKey;
 import 'reminders.dart';
 import 'safety_center.dart';
@@ -89,8 +90,7 @@ class Intake {
   static VaultDoc? lastSaved;
 
   /// Name for this device's copies.
-  static String get thisDevice =>
-      defaultTargetPlatform == TargetPlatform.android ? 'This phone' : 'This computer';
+  static String get thisDevice => Profile.deviceName;
 
   /// The owner's originals this file could be a copy of: same type, the one
   /// with the same document number first, then by how alike the names are.

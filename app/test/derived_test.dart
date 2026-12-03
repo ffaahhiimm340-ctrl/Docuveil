@@ -69,7 +69,7 @@ void main() {
   });
 
   test('a paper the owner adds shows up in papers, dates and alerts', () async {
-    final before = SampleData.papers.length;
+    expect(Vault.showSamples, isTrue); // only samples so far
     await Vault.add(
       const VaultDoc(
         ExtractedDoc(
@@ -82,7 +82,14 @@ void main() {
       ),
     );
     final papers = SampleData.papers;
-    expect(papers.length, before + 1);
+    // Samples hide once the owner has a paper of their own.
+    expect(Vault.showSamples, isFalse);
+    expect(papers.map((p) => p.id), ['insurance-added']);
+    expect(Vault.originals.where((v) => v.isDemo), isEmpty);
+    // ...unless the owner turns them back on.
+    await Vault.setSamplesChoice(true);
+    expect(SampleData.papers.length, greaterThan(1));
+    Vault.samplesChoice = null;
     final added = papers.firstWhere((p) => p.id == 'insurance-added');
     expect(added.copies.single.path, 'policy.pdf');
     expect(added.statusText, startsWith('Renews'));

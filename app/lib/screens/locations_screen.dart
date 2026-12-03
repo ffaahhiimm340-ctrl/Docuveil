@@ -207,22 +207,27 @@ class _ByPlace extends StatelessWidget {
       );
     }
 
+    String nameOf(PlaceKind k) => switch (k) {
+      PlaceKind.phone => 'Phone',
+      PlaceKind.laptop => 'Computer',
+      PlaceKind.cloud => 'Cloud',
+    };
     final cards = [
-      card(PlaceKind.phone, "Asha's phone", 'Android', 'Online', Tone.ok),
-      card(
-        PlaceKind.laptop,
-        "Asha's laptop",
-        'Windows · synced 2 min ago',
-        'Online',
-        Tone.ok,
-      ),
-      card(
-        PlaceKind.cloud,
-        'Google Drive',
-        'asha.verma@example.com',
-        '1 changed',
-        Tone.bad,
-      ),
+      for (final k in PlaceKind.values)
+        if (papers.any((p) => p.copies.any((c) => c.kind == k)))
+          () {
+            final changed = papers
+                .expand((p) => p.copies)
+                .where((c) => c.kind == k && c.state == CopyState.changed)
+                .length;
+            return card(
+              k,
+              nameOf(k),
+              'Copies kept here',
+              changed == 0 ? 'No changes' : '$changed changed',
+              changed == 0 ? Tone.ok : Tone.bad,
+            );
+          }(),
     ];
 
     if (!wide) {

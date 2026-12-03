@@ -59,7 +59,7 @@ class SyncService {
 
   Future<void> load() async {
     final code = await _store.read(_keySecret);
-    secret = code == null ? null : PairingSecret.decode(code);
+    secret = code == null || code.isEmpty ? null : PairingSecret.decode(code);
     relayUrl = await _store.read(_keyRelay) ?? '';
     deviceId = await _store.read(_keyDevice) ?? '';
     if (deviceId.isEmpty) {
@@ -87,6 +87,15 @@ class SyncService {
     secret = s;
     _since = 0;
     _seen.clear();
+  }
+
+  /// Unlink this device (part of erasing the vault).
+  Future<void> forget() async {
+    await _store.write(_keySecret, '');
+    secret = null;
+    _since = 0;
+    _seen.clear();
+    alerts.value = const [];
   }
 
   Future<void> setRelayUrl(String url) async {

@@ -159,7 +159,7 @@ List<AlertItem> syncAlerts(List<DivergenceAlert> found) => [
 /// Where a copy is, from the place name it was saved with.
 PlaceKind placeKindOf(String location) {
   final l = location.toLowerCase();
-  if (l.contains('phone')) return PlaceKind.phone;
+  if (l.contains('phone') || l.contains('mobile') || l.contains('android')) return PlaceKind.phone;
   if (l.contains('drive') || l.contains('cloud')) return PlaceKind.cloud;
   return PlaceKind.laptop;
 }
