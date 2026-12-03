@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:docuveil_engine/docuveil_engine.dart';
@@ -79,14 +81,91 @@ class SyncService {
     return secret = s;
   }
 
-  /// Join the owner's other devices with a code from one of them. Throws
-  /// [FormatException] for a damaged code.
-  Future<void> join(String code) async {
-    final s = PairingSecret.decode(code);
+  /// Text for the pairing QR code: the code, then the relay address when one
+  /// is set, so the other device is ready to sync as soon as it scans.
+  String pairingText() =>
+      relayUrl.isEmpty ? secret!.encode() : '${secret!.encode()}|$relayUrl';
+
+  /// Join the owner's other devices with a code from one of them (with or
+  /// without a relay address after it). Throws [FormatException] for a
+  /// damaged code.
+  Future<void> join(String text) async {
+    final parts = text.trim().split('|');
+    final s = PairingSecret.decode(parts.first);
     await _store.write(_keySecret, s.encode());
     secret = s;
     _since = 0;
     _seen.clear();
+    if (parts.length > 1 && parts[1].startsWith(RegExp('https?://'))) {
+      await setRelayUrl(parts[1]);
+    }
+  }
+
+  // --- automatic sync -------------------------------------------------------
+
+  /// What the last automatic sync did, for the Devices screen.
+  final status = ValueNotifier<String?>(null);
+  Timer? _auto;
+  bool _syncing = false;
+
+  /// Sync now and then every [every], while the app is open, whenever this
+  /// device is linked and has a relay address. Failures are shown, not thrown.
+  void startAuto(List<VaultDoc> Function() docs, {Duration every = const Duration(seconds: 30)}) {
+    _auto?.cancel();
+    _auto = Timer.periodic(every, (_) => autoTick(docs()));
+    autoTick(docs());
+  }
+
+  void stopAuto() {
+    _auto?.cancel();
+    _auto = null;
+  }
+
+  Future<void> autoTick(List<VaultDoc> docs) async {
+    if (!isPaired || relayUrl.isEmpty || _syncing) return;
+    _syncing = true;
+    try {
+      final r = await syncNow(docs);
+      final t = DateTime.now();
+      final at = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+      status.value = r.alerts.isEmpty
+          ? 'Checked with your other devices at $at: they agree.'
+          : 'Checked at $at: ${r.alerts.length} paper${r.alerts.length == 1 ? '' : 's'} differ.';
+    } catch (e) {
+      status.value = 'Could not reach the relay at $relayUrl.';
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  /// This computer's address on the local network, for using it as the relay.
+  static Future<String?> lanAddress() async {
+    final all = await NetworkInterface.list(type: InternetAddressType.IPv4);
+    String? fallback;
+    for (final i in all) {
+      for (final a in i.addresses) {
+        final ip = a.address;
+        if (a.isLoopback || ip.startsWith('169.254.')) continue;
+        if (ip.startsWith('192.168.') || ip.startsWith('10.') || RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip)) {
+          return ip;
+        }
+        fallback ??= ip;
+      }
+    }
+    return fallback;
+  }
+
+  /// True if a relay answers at [url].
+  Future<bool> relayAnswers(String url) async {
+    try {
+      final c = client ?? http.Client();
+      final r = await c
+          .get(Uri.parse(url).replace(path: '/health'))
+          .timeout(const Duration(seconds: 4));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Unlink this device (part of erasing the vault).
