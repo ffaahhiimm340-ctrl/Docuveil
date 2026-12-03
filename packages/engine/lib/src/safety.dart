@@ -34,7 +34,6 @@ List<ScriptFinding> scanForHiddenScript(String fileName, Uint8List bytes) {
     const tokens = {
       '/JavaScript': 'JavaScript',
       '/JS': 'JavaScript',
-      '/OpenAction': 'an action that runs when opened',
       '/AA': 'an automatic action',
       '/Launch': 'a command that launches a program',
       '/EmbeddedFile': 'an embedded file',
@@ -45,6 +44,13 @@ List<ScriptFinding> scanForHiddenScript(String fileName, Uint8List bytes) {
         out.add(ScriptFinding('This PDF contains $what.'));
       }
     });
+    // Many PDF writers set /OpenAction to a page to show first, written as
+    // `/OpenAction [3 0 R /FitH null]`: harmless. Anything else (an action
+    // dictionary or a reference to one) is reported.
+    if (_hasBytes(bytes, '/OpenAction') &&
+        RegExp(r'/OpenAction\s*[^\s\[]').hasMatch(latin1.decode(bytes, allowInvalid: true))) {
+      out.add(const ScriptFinding('This PDF contains an action that runs when opened.'));
+    }
   } else if (isZip) {
     // File names in a zip are stored uncompressed.
     if (_hasBytes(bytes, 'vbaProject.bin')) {

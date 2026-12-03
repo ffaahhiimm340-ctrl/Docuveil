@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'data/auto_intake.dart';
 import 'data/audit_rows.dart' show loadDoneSteps;
 import 'data/pin_lock.dart';
 import 'data/profile.dart';
@@ -85,8 +86,12 @@ Future<void> _openVault() async {
     await ReminderPrefs.load();
     await Reminders.init();
     await Reminders.reschedule();
+    await StorageAccess.check();
     unawaited(Watcher.start());
+    unawaited(SyncService.instance.ensureLocalRelay());
     SyncService.instance.startAuto(() => Vault.originals);
+    await AutoIntake.load();
+    unawaited(AutoIntake.start());
   } catch (e) {
     debugPrint('Vault database not available: $e');
   }

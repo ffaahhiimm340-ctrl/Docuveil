@@ -152,7 +152,9 @@ class Reminders {
   static Future<int> reschedule({bool askPermission = true}) async {
     if (!_ready) return 0;
     final left = fixStepsLeft(Vault.originals, selectedPurpose, doneSteps);
-    await _plugin.cancelAll();
+    for (final r in await _plugin.pendingNotificationRequests()) {
+      await _plugin.cancel(id: r.id);
+    }
     final now = DateTime.now();
     final renewals = renewalsFrom(SampleData.ownerSources, now);
     final plan = planReminders(
@@ -189,6 +191,12 @@ class Reminders {
       count++;
     }
     return count;
+  }
+
+  /// Show one now (a file the app found and checked).
+  static Future<void> showNow(int id, String title, String body) async {
+    if (!_ready) return;
+    await _plugin.show(id: id, title: title, body: body, notificationDetails: _details);
   }
 
   /// Show one now, to prove notifications reach this device.

@@ -138,6 +138,48 @@ class SyncService {
     }
   }
 
+  /// This computer can run the relay (scripts/start-relay.ps1).
+  static bool get canHostRelay => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// On the computer that runs the relay: when linked, make sure the relay
+  /// runs and this device uses it, without the owner pressing anything.
+  /// Starts scripts/start-relay.ps1 if the app runs from the project folder
+  /// (the demo set-up) and no relay answers. Returns the address, or null.
+  Future<String?> ensureLocalRelay() async {
+    if (!canHostRelay || !isPaired) return null;
+    final ip = await lanAddress();
+    if (ip == null) return null;
+    final url = 'http://$ip:8765';
+    final usesOther = relayUrl.isNotEmpty && !relayUrl.contains(':8765');
+    if (usesOther) return null; // the owner chose another relay
+    if (!await relayAnswers(url)) {
+      final script = _findRelayScript();
+      if (script == null) return null;
+      await Process.start(
+        'powershell',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Minimized', '-File', script],
+        mode: ProcessStartMode.detached,
+      );
+      for (var i = 0; i < 30 && !await relayAnswers(url); i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      if (!await relayAnswers(url)) return null;
+    }
+    if (relayUrl != url) await setRelayUrl(url);
+    return url;
+  }
+
+  static String? _findRelayScript() {
+    var dir = File(Platform.resolvedExecutable).parent;
+    for (var i = 0; i < 8; i++) {
+      final f = File('${dir.path}${Platform.pathSeparator}scripts${Platform.pathSeparator}start-relay.ps1');
+      if (f.existsSync()) return f.path;
+      if (dir.parent.path == dir.path) break;
+      dir = dir.parent;
+    }
+    return null;
+  }
+
   /// This computer's address on the local network, for using it as the relay.
   static Future<String?> lanAddress() async {
     final all = await NetworkInterface.list(type: InternetAddressType.IPv4);

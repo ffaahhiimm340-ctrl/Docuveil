@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/auto_intake.dart';
 import '../data/audit_rows.dart' show docTitle;
 import '../data/derived.dart' show friendlyDate;
 import '../data/pin_lock.dart';
@@ -96,9 +97,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             link(
               Icons.folder_outlined,
-              'Watched files',
+              'Automatic checks',
               '/settings/places',
-              sub: Watcher.supported ? 'Files checked automatically' : 'Checked when you add them',
+              sub: AutoIntake.enabled ? 'New files are checked and filed' : 'Off',
             ),
             link(
               Icons.devices_rounded,
@@ -158,13 +159,140 @@ class WatchedPlacesScreen extends StatefulWidget {
   State<WatchedPlacesScreen> createState() => _WatchedPlacesScreenState();
 }
 
-class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> {
+class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> with WidgetsBindingObserver {
   bool _busy = false;
 
   Future<void> _check() async {
     setState(() => _busy = true);
     await Watcher.checkNow();
+    await AutoIntake.scanNow();
     if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _checkExisting() async {
+    setState(() => _busy = true);
+    final n = await AutoIntake.scanNow(existing: true);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(n == 0 ? 'No new files to check.' : '$n file${n == 1 ? '' : 's'} checked.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _allowFiles() async {
+    await StorageAccess.request();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from system settings: start watching if access was given.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !StorageAccess.needed) return;
+    StorageAccess.check().then((ok) async {
+      if (ok) await AutoIntake.start();
+      if (mounted) setState(() {});
+    });
+  }
+
+  Widget _autoSection() {
+    final folders = AutoIntake.folders();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListGroup(
+          children: [
+            RowTile(
+              leading: const IconTile(Icons.auto_awesome_outlined),
+              title: 'Check new files by themselves',
+              subtitle: 'Every file saved or downloaded into the folders below gets a safety check. IDs, PAN cards, marksheets, policies and certificates are read and filed, and copies are compared with your original.',
+              trailing: Switch(
+                value: AutoIntake.enabled,
+                onChanged: (v) async {
+                  await AutoIntake.setEnabled(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (AutoIntake.enabled && StorageAccess.needed && !StorageAccess.granted)
+          InfoBanner(
+            tone: Tone.look,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'To check files in Download and Documents, Android needs you to allow "All files access" for Docuveil.',
+                  style: AppText.body,
+                ),
+                const SizedBox(height: 8),
+                AppButton.secondary('Allow in settings', onPressed: _allowFiles),
+              ],
+            ),
+          ),
+        if (AutoIntake.enabled && folders.isNotEmpty) ...[
+          Text('Folders checked (not their sub-folders)', style: AppText.bodyBold),
+          const SizedBox(height: 6),
+          ListGroup(
+            children: [
+              for (final d in folders)
+                RowTile(
+                  leading: const IconTile(Icons.folder_outlined),
+                  title: d.path.split(RegExp(r'[\\/]')).last,
+                  path: d.path,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AppButton.text(
+            'Also check files already in these folders',
+            onPressed: _busy ? null : _checkExisting,
+          ),
+        ],
+        ValueListenableBuilder(
+          valueListenable: AutoIntake.found,
+          builder: (context, found, _) => found.isEmpty
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 8),
+                    Text('Recently found', style: AppText.bodyBold),
+                    const SizedBox(height: 6),
+                    ListGroup(
+                      children: [
+                        for (final f in found.take(20))
+                          RowTile(
+                            leading: IconTile(
+                              f.bad ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded,
+                              tone: f.bad ? Tone.bad : (f.paperId == null ? Tone.gray : Tone.ok),
+                            ),
+                            title: f.name,
+                            subtitle: '${friendlyDate(f.at)}. ${f.outcome}',
+                            onTap: f.paperId == null ? null : () => context.go('/papers/${f.paperId}'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -173,16 +301,18 @@ class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> {
     final missing = {for (final m in Watcher.missing.value) m.path};
     final last = Watcher.lastCheck.value;
     return PageScaffold(
-      title: 'Watched files',
+      title: 'Automatic checks',
       backTo: '/settings',
       bottom: [
-        if (Watcher.supported)
+        if (Watcher.supported || AutoIntake.supported)
           AppButton.primary(
             _busy ? 'Checking...' : 'Check now',
             onPressed: _busy ? null : _check,
           ),
       ],
       children: [
+        if (AutoIntake.supported) _autoSection(),
+        Text('Papers you already have', style: AppText.t3),
         Text(
           Watcher.supported
               ? 'Files you added from this computer are checked when Docuveil opens, every 15 minutes while it is open, and when their folder changes. Not while it is closed.'

@@ -84,6 +84,28 @@ Future<String> pdfText(Uint8List bytes) async {
   }
 }
 
+/// A file's text and how it was read.
+class FileText {
+  const FileText(this.text, {this.fromScan = false, this.problem});
+
+  final String text;
+  final bool fromScan;
+
+  /// Why no text could be read, for the owner.
+  final String? problem;
+}
+
+/// The app could not tell which kind of paper a file is.
+class UnknownType implements Exception {
+  const UnknownType([this.problem]);
+
+  /// Why no text could be read, when that is the reason.
+  final String? problem;
+
+  String get message =>
+      problem ?? 'This does not look like an ID, PAN card, marksheet, policy or certificate. Choose the kind of paper and try again.';
+}
+
 class Intake {
   Intake._();
 
@@ -147,10 +169,12 @@ class Intake {
 
   /// Let the owner pick a file and read it. Returns null if they cancelled.
   /// [forAdd] makes it the paper being added; Check a file leaves that alone.
-  static Future<IntakeDraft?> pickAndRead(DocType type, {bool forAdd = true}) async {
+  /// With no [type], the app works it out from the text; if it cannot tell,
+  /// it throws [UnknownType] so the owner can choose.
+  static Future<IntakeDraft?> pickAndRead(DocType? type, {bool forAdd = true}) async {
     final f = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['pdf', 'txt', 'jpg', 'jpeg', 'png'],
+      allowedExtensions: readable.toList(),
     );
     if (f == null) return null;
     final bytes = await f.readAsBytes();
@@ -163,7 +187,7 @@ class Intake {
 
   /// Photograph a paper and read it. The photo file the camera leaves behind
   /// is deleted straight after reading, since it shows a personal document.
-  static Future<IntakeDraft?> fromCamera(DocType type, {bool forAdd = true}) async {
+  static Future<IntakeDraft?> fromCamera(DocType? type, {bool forAdd = true}) async {
     final shot = await ImagePicker().pickImage(
       source: ImageSource.camera,
       imageQuality: 92,
@@ -182,14 +206,18 @@ class Intake {
   }
 
   static Future<IntakeDraft> _accept(
-    DocType type,
+    DocType? type,
     String name,
     String? path,
     String ext,
     Uint8List bytes,
     bool forAdd,
   ) async {
-    final draft = await readBytes(type, name, ext, bytes, OcrEngine.forPlatform());
+    final text = await readText(ext, bytes, OcrEngine.forPlatform());
+    final guess = detectType(text.text);
+    final chosen = type ?? (guess.confident && guess.type != DocType.passport ? guess.type : null);
+    if (chosen == null) throw UnknownType(text.problem);
+    final draft = draftFor(chosen, name, bytes, text);
     draft.safety = SafetyLog.check(name, path, bytes, draft.text);
     // Only desktop paths point at the real file; Android gives a temporary copy.
     if (path != null && defaultTargetPlatform != TargetPlatform.android) {
@@ -210,43 +238,43 @@ class Intake {
     String ext,
     Uint8List bytes,
     OcrEngine? ocr,
-  ) async {
-    Future<IntakeDraft> viaOcr(Future<String> Function(OcrEngine) read) async {
+  ) async => draftFor(type, name, bytes, await readText(ext, bytes, ocr));
+
+  /// File types whose text the app can read.
+  static const readable = {'pdf', 'txt', 'jpg', 'jpeg', 'png'};
+
+  /// A file's text: its text layer when it has one, else OCR.
+  static Future<FileText> readText(String ext, Uint8List bytes, OcrEngine? ocr) async {
+    Future<FileText> viaOcr(Future<String> Function(OcrEngine) read) async {
       if (ocr == null) {
-        return _problem(
-          draftFromText(type, name, bytes, ''),
-          'This device cannot read scans yet. Please type the details.',
-        );
+        return const FileText('', problem: 'This device cannot read scans yet. Please type the details.');
       }
       try {
         final text = await read(ocr);
         if (text.trim().isEmpty) {
-          return _problem(
-            draftFromText(type, name, bytes, ''),
-            'We could not find any text in this file. Please type the details.',
-          );
+          return const FileText('', problem: 'We could not find any text in this file. Please type the details.');
         }
-        final d = draftFromText(type, name, bytes, text);
-        d.fromScan = true;
-        return d;
+        return FileText(text, fromScan: true);
       } catch (e) {
         debugPrint('OCR failed: $e');
-        return _problem(
-          draftFromText(type, name, bytes, ''),
-          'We could not read this scan. Please type the details.',
-        );
+        return const FileText('', problem: 'We could not read this scan. Please type the details.');
       }
     }
 
-    if (ext == 'txt') {
-      return draftFromText(type, name, bytes, utf8.decode(bytes, allowMalformed: true));
-    }
+    if (ext == 'txt') return FileText(utf8.decode(bytes, allowMalformed: true));
     if (ext == 'pdf') {
       final text = await pdfText(bytes);
-      if (text.trim().isNotEmpty) return draftFromText(type, name, bytes, text);
+      if (text.trim().isNotEmpty) return FileText(text);
       return viaOcr((e) => ocrPdf(e, bytes));
     }
     return viaOcr((e) => ocrBytes(e, bytes, ext));
+  }
+
+  /// The draft for [type] from text already read.
+  static IntakeDraft draftFor(DocType type, String name, Uint8List bytes, FileText t) {
+    final d = draftFromText(type, name, bytes, t.text);
+    d.fromScan = t.fromScan;
+    return t.problem == null ? d : _problem(d, t.problem!);
   }
 
   static IntakeDraft _problem(IntakeDraft d, String why) => IntakeDraft(
@@ -257,7 +285,7 @@ class Intake {
     fields: d.fields,
     unread: d.unread,
     problem: why,
-  );
+  )..fromScan = d.fromScan;
 
   /// Save the confirmed draft as the original of a new paper.
   static Future<VaultDoc> save(IntakeDraft d, {String? location}) async {
