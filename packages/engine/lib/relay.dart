@@ -26,12 +26,19 @@ class RelayClient {
     this.secret,
     this.deviceId, {
     http.Client? client,
+    this.authToken,
   }) : _http = client ?? http.Client();
 
   final Uri baseUrl;
   final PairingSecret secret;
   final String deviceId;
   final http.Client _http;
+
+  /// The signed-in account's token, for a relay that needs an account.
+  final String? authToken;
+
+  Map<String, String> get _auth =>
+      authToken == null ? const {} : {'authorization': 'Bearer $authToken'};
 
   Uri _url(String path, [Map<String, String>? query]) => baseUrl.replace(
     path: '${baseUrl.path.replaceAll(RegExp(r'/$'), '')}/v1/${secret.ownerToken}/$path',
@@ -44,7 +51,7 @@ class RelayClient {
     final res = await _http
         .post(
           _url('fingerprints'),
-          headers: {'content-type': 'application/json'},
+          headers: {'content-type': 'application/json', ..._auth},
           body: jsonEncode({'device_id': deviceId, ...fp.toJson()}),
         )
         .timeout(timeout);
@@ -55,7 +62,7 @@ class RelayClient {
   /// Fingerprints the owner's other devices sent after [since].
   Future<List<RemoteEntry>> pull({int since = 0}) async {
     final res = await _http
-        .get(_url('changes', {'device_id': deviceId, 'since': '$since'}))
+        .get(_url('changes', {'device_id': deviceId, 'since': '$since'}), headers: _auth)
         .timeout(timeout);
     if (res.statusCode != 200) throw RelayException(res.statusCode, res.body);
     final list = (jsonDecode(res.body) as Map<String, dynamic>)['changes'] as List;

@@ -7,6 +7,21 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // One Docuveil at a time: it may already be running in the tray (closed
+  // window or started at sign-in). Opening it again shows that window.
+  HANDLE single = ::CreateMutexW(nullptr, TRUE, L"DocuveilSingleInstance");
+  if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (wcsstr(command_line, L"--background") == nullptr) {
+      HWND running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"docuveil");
+      if (running != nullptr) {
+        ::ShowWindow(running, SW_SHOW);
+        if (::IsIconic(running)) ::ShowWindow(running, SW_RESTORE);
+        ::SetForegroundWindow(running);
+      }
+    }
+    return EXIT_SUCCESS;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

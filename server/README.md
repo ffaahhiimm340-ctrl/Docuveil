@@ -31,3 +31,26 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m uvicorn app.main:app --reload
 ```
+
+## Accounts
+
+With `REQUIRE_LOGIN=1` (the hosted relay) every relay call needs a signed-in account:
+`Authorization: Bearer <token>` from `POST /v1/account/register` or `POST /v1/account/login`
+(`{email, password}`). The first account to use a mailbox (owner token) claims it; other
+accounts get 403. `GET /v1/account`, `POST /v1/account/logout`, and `DELETE /v1/account`
+(removes the account and every fingerprint its devices sent). Passwords are hashed with scrypt
+and a per-user salt; session tokens are stored only as SHA-256 hashes. Five wrong passwords lock
+that email for 15 minutes. The account adds an email address to what the server knows; it still
+never sees documents, field names or values. The local demo relay (`scripts/start-relay.ps1`)
+leaves accounts off.
+
+## Hosting (Render + Neon, both free)
+
+1. **Neon** (neon.tech): create a project; copy its connection string (`postgresql://...`).
+2. **Render** (render.com): New, Blueprint, pick this GitHub repository. It reads `render.yaml`
+   and asks for `DATABASE_URL`: paste the Neon string. Deploy.
+3. Open `https://<service>.onrender.com/health`; it should say `{"ok":true,"login":true}`.
+4. In the app: Devices and sync, put that `https://...` address as the relay, then sign in.
+
+The free Render service sleeps after about 15 minutes without requests; the next request takes
+roughly 30 to 50 seconds to wake it.

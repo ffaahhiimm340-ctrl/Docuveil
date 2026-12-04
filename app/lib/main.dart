@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'data/android_background.dart';
 import 'data/auto_intake.dart';
+import 'data/desktop_background.dart';
 import 'data/audit_rows.dart' show loadDoneSteps;
 import 'data/pin_lock.dart';
 import 'data/profile.dart';
@@ -21,8 +23,9 @@ import 'router.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await DesktopBackground.init(args);
   await _loadPin();
   // Needed because Add opens PDFs directly, without a pdfrx viewer widget.
   pdfrxFlutterInitialize();
@@ -106,6 +109,8 @@ Future<void> _openVault() async {
   unawaited(step('watcher', Watcher.start));
   unawaited(step('relay', SyncService.instance.ensureLocalRelay));
   SyncService.instance.startAuto(() => Vault.originals);
+  await step('tray', DesktopBackground.start);
+  await step('background job', AndroidBackground.start);
   await step('automatic checks', () async {
     await AutoIntake.load();
     unawaited(AutoIntake.start());

@@ -7,6 +7,7 @@ import 'package:docuveil_engine/docuveil_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'folder_events.dart';
 import 'vault.dart';
 
 /// What the safety checks found in one file the owner added.
@@ -150,9 +151,9 @@ class DecoyGuard {
     alarm.value = null;
     active.value = true;
     if (!watch) return;
-    _decoyWatch = dir.watch().listen((_) => verify());
+    _decoyWatch = FolderEvents.of(dir).listen((_) => verify());
     final burst = MassChangeDetector();
-    _burstWatch = parent.watch(recursive: true).listen((e) {
+    _burstWatch = FolderEvents.of(parent, recursive: true).listen((e) {
       if (e.path.contains(folderName)) return;
       if (burst.record(e.path, DateTime.now())) {
         alarm.value ??= 'Many files changed at once in ${parent.path}.';

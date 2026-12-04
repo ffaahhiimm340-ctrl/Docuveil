@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../data/intake.dart' show Intake;
 import '../data/derived.dart' show placeKindOf;
 import '../data/profile.dart';
+import 'package:docuveil_engine/relay.dart' show RelayException;
+
 import '../data/sync_service.dart';
 import '../data/vault.dart';
 import '../models/models.dart';
@@ -295,12 +299,23 @@ class _SyncCardState extends State<_SyncCard> {
     setState(() => _busy = true);
     try {
       await sync.setRelayUrl(_url.text);
+      final mine = Vault.originals.where((v) => !v.isDemo).length;
       final r = await sync.syncNow(Vault.originals);
       setState(() {
         _bad = r.alerts.isNotEmpty;
         _message = r.alerts.isEmpty
-            ? 'Checked ${r.pushed} papers: your devices agree.'
-            : r.alerts.map((a) => a.summary()).join('\n');
+            ? 'Checked $mine paper${mine == 1 ? '' : 's'}: your devices agree.'
+            : '${r.alerts.length} paper${r.alerts.length == 1 ? '' : 's'} differ on another device. See Alerts.';
+      });
+    } on RelayException catch (e) {
+      if (e.statusCode == 401) sync.needsSignIn.value = true;
+      setState(() {
+        _bad = true;
+        _message = switch (e.statusCode) {
+          401 => 'Sign in below to sync.',
+          403 => 'These devices are linked to another account. Sign in with that account.',
+          _ => 'The relay refused the sync (${e.statusCode}).',
+        };
       });
     } catch (e) {
       setState(() {
@@ -373,6 +388,7 @@ class _SyncCardState extends State<_SyncCard> {
             decoration: const InputDecoration(hintText: 'https://...'),
           ),
           const SizedBox(height: 10),
+          const _AccountSection(),
           AppButton.primary(
             _busy ? 'Checking...' : 'Check my devices now',
             onPressed: _busy ? null : _sync,
@@ -387,6 +403,155 @@ class _SyncCardState extends State<_SyncCard> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// Sign in to the relay's account (a hosted relay needs one before syncing).
+/// Hidden for a relay without accounts, such as the demo relay on a PC.
+class _AccountSection extends StatefulWidget {
+  const _AccountSection();
+
+  @override
+  State<_AccountSection> createState() => _AccountSectionState();
+}
+
+class _AccountSectionState extends State<_AccountSection> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _needed = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final sync = SyncService.instance;
+    _needed = sync.accountEmail.value != null || sync.needsSignIn.value;
+    sync.relayNeedsAccount().then((n) {
+      if (mounted && n) setState(() => _needed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go({required bool create}) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await SyncService.instance.signIn(_email.text, _password.text, create: create);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = err;
+      if (err == null) _password.clear();
+    });
+    if (err == null) unawaited(SyncService.instance.autoTick(Vault.originals));
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete your sync account?'),
+        content: const Text(
+          'This deletes the account and everything your devices sent to the relay. Your papers on this device stay. You can make a new account later.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await SyncService.instance.deleteAccount();
+    if (mounted) setState(() => _error = err);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = SyncService.instance;
+    return ValueListenableBuilder(
+      valueListenable: sync.accountEmail,
+      builder: (context, email, _) => ValueListenableBuilder(
+        valueListenable: sync.needsSignIn,
+        builder: (context, needs, _) {
+          if (!_needed && !needs && email == null) return const SizedBox.shrink();
+          if (email != null && !needs) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Signed in as $email', style: AppText.small)),
+                  TextButton(onPressed: () => sync.signOut(), child: const Text('Sign out')),
+                  TextButton(onPressed: _delete, child: const Text('Delete account')),
+                ],
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Sign in to sync', style: AppText.bodyBold),
+                Text(
+                  'Use the same account on each of your devices. The relay keeps your email and scrambled codes, never your papers.',
+                  style: AppText.small,
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(hintText: 'Email'),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: const InputDecoration(hintText: 'Password (at least 8 characters)'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(_error!, style: AppText.small.copyWith(color: AppColors.bad)),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton.secondary(
+                        _busy ? 'Please wait...' : 'Sign in',
+                        onPressed: _busy ? null : () => _go(create: false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppButton.secondary(
+                        'Create account',
+                        onPressed: _busy ? null : () => _go(create: true),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_busy)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('A sleeping relay can take up to a minute to wake.', style: AppText.small),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

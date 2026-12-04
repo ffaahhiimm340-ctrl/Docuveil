@@ -283,8 +283,8 @@ class Vault {
   /// Opens a fresh store after an unreadable one is erased (set at start-up).
   static Future<void> Function()? reopen;
 
-  /// Forget the attached store without touching it. For tests.
-  @visibleForTesting
+  /// Forget the attached store without touching it (tests, and the
+  /// background job before it closes its own connection).
   static void detach() => _store = null;
 
   /// Delete everything on this device: papers, settings, PIN and device link.

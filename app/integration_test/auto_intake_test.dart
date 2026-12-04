@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:docuveil/data/auto_intake.dart';
-import 'package:docuveil/data/sample_data.dart';
 import 'package:docuveil/data/vault.dart';
 import 'package:docuveil_engine/docuveil_engine.dart' show DocType;
 import 'package:flutter_test/flutter_test.dart';

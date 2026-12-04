@@ -1,0 +1,19 @@
+# Render blueprint for the Docuveil relay (see server/README.md, "Hosting").
+# The database is on Neon: paste its connection string as DATABASE_URL when
+# Render asks (it is a secret, so it is not written here).
+services:
+  - type: web
+    name: docuveil-relay
+    runtime: python
+    plan: free
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: REQUIRE_LOGIN
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
