@@ -71,9 +71,13 @@ IntakeDraft draftFromText(DocType type, String fileName, Uint8List bytes, String
 
 /// Text of a PDF's text layer, page after page. Empty for a scanned PDF
 /// (pictures only), which needs OCR.
-Future<String> pdfText(Uint8List bytes) async {
+///
+/// With [maxPages], a longer PDF gives an empty string: it is a book or a
+/// report, not a paper, and reading it all would be slow.
+Future<String> pdfText(Uint8List bytes, {int? maxPages}) async {
   final doc = await PdfDocument.openData(bytes);
   try {
+    if (maxPages != null && doc.pages.length > maxPages) return '';
     final pages = <String>[];
     for (final p in doc.pages) {
       pages.add((await p.loadText())?.fullText ?? '');
@@ -244,7 +248,7 @@ class Intake {
   static const readable = {'pdf', 'txt', 'jpg', 'jpeg', 'png'};
 
   /// A file's text: its text layer when it has one, else OCR.
-  static Future<FileText> readText(String ext, Uint8List bytes, OcrEngine? ocr) async {
+  static Future<FileText> readText(String ext, Uint8List bytes, OcrEngine? ocr, {int? maxPages}) async {
     Future<FileText> viaOcr(Future<String> Function(OcrEngine) read) async {
       if (ocr == null) {
         return const FileText('', problem: 'This device cannot read scans yet. Please type the details.');
@@ -263,6 +267,10 @@ class Intake {
 
     if (ext == 'txt') return FileText(utf8.decode(bytes, allowMalformed: true));
     if (ext == 'pdf') {
+      final doc = await PdfDocument.openData(bytes);
+      final pages = doc.pages.length;
+      await doc.dispose();
+      if (maxPages != null && pages > maxPages) return const FileText('', problem: 'Too long to be a paper.');
       final text = await pdfText(bytes);
       if (text.trim().isNotEmpty) return FileText(text);
       return viaOcr((e) => ocrPdf(e, bytes));

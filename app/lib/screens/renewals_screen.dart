@@ -4,7 +4,6 @@ import '../data/reminders.dart';
 import '../data/sample_data.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
-import '../widgets/buttons.dart';
 import '../widgets/cards.dart';
 import '../widgets/layout.dart';
 
@@ -43,7 +42,6 @@ class _RenewalsScreenState extends State<RenewalsScreen> {
     return PageScaffold(
       title: 'Renewals and dates',
       backTo: '/',
-      bottom: [AppButton.primary('Add my own date', onPressed: () {})],
       children: [
         for (final (i, d) in SampleData.dates.indexed)
           AppCard(
