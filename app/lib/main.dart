@@ -79,22 +79,37 @@ Future<void> _openVault() async {
       await store.close();
       return;
     }
-    await Vault.loadSamplesChoice();
-    await Profile.load();
-    await loadDoneSteps();
-    await SafetyLog.load();
-    await ReminderPrefs.load();
-    await Reminders.init();
-    await Reminders.reschedule();
-    await StorageAccess.check();
-    unawaited(Watcher.start());
-    unawaited(SyncService.instance.ensureLocalRelay());
-    SyncService.instance.startAuto(() => Vault.originals);
-    await AutoIntake.load();
-    unawaited(AutoIntake.start());
   } catch (e) {
     debugPrint('Vault database not available: $e');
+    return;
   }
+  // Each step on its own: one that fails (say, notifications) must not stop
+  // the others, as a failure once stopped sync from ever starting.
+  Future<void> step(String what, Future<void> Function() run) async {
+    try {
+      await run();
+    } catch (e) {
+      debugPrint('Start-up step "$what" failed: $e');
+    }
+  }
+
+  await step('samples', Vault.loadSamplesChoice);
+  await step('profile', Profile.load);
+  await step('fix steps', loadDoneSteps);
+  await step('safety log', SafetyLog.load);
+  await step('reminder choices', ReminderPrefs.load);
+  await step('reminders', () async {
+    await Reminders.init();
+    await Reminders.reschedule();
+  });
+  await step('file access', StorageAccess.check);
+  unawaited(step('watcher', Watcher.start));
+  unawaited(step('relay', SyncService.instance.ensureLocalRelay));
+  SyncService.instance.startAuto(() => Vault.originals);
+  await step('automatic checks', () async {
+    await AutoIntake.load();
+    unawaited(AutoIntake.start());
+  });
 }
 
 class DocuveilApp extends StatelessWidget {

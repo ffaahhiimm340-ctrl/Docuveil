@@ -148,7 +148,7 @@ class _AttentionCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${paper.shortTitle} changed on Google Drive. ${change.label}: ${change.was} to ${change.value}.',
+                      'A copy of your ${paper.shortTitle} changed. ${change.label}: ${change.was} to ${change.value}.',
                       style: AppText.body,
                     ),
                   ],
@@ -254,13 +254,16 @@ class _WhereCard extends StatelessWidget {
             children: [
               place(PlaceKind.phone, 'Phone'),
               const SizedBox(width: 8),
-              place(PlaceKind.laptop, 'Laptop'),
-              const SizedBox(width: 8),
-              place(
-                PlaceKind.cloud,
-                'Drive',
-                tone: driveChanged ? Tone.bad : Tone.brand,
-              ),
+              place(PlaceKind.laptop, 'Computer'),
+              // Cloud copies exist only among the sample papers.
+              if (Vault.showSamples) ...[
+                const SizedBox(width: 8),
+                place(
+                  PlaceKind.cloud,
+                  'Drive',
+                  tone: driveChanged ? Tone.bad : Tone.brand,
+                ),
+              ],
             ],
           ),
           if (single.isNotEmpty) ...[

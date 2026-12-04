@@ -131,20 +131,8 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
         source(
           Icons.smartphone_rounded,
           'A file on this device',
-          'PDF, photo or text file: Downloads, Documents, WhatsApp',
+          'PDF, photo or text file. New files in Downloads and Documents are also checked by themselves.',
           _pickFile,
-        ),
-        source(
-          Icons.cloud_outlined,
-          'From a cloud drive',
-          'Coming later; for now download the file and pick it',
-          () => _notYet('Adding from a cloud drive'),
-        ),
-        source(
-          Icons.laptop_rounded,
-          'From your other device',
-          'Coming later; for now add it on that device',
-          () => _notYet('Adding from another device'),
         ),
       ],
     );
@@ -345,13 +333,12 @@ class AddCheckScreen extends StatelessWidget {
             tone: Tone.look,
             child: Text(draft!.problem!, style: AppText.body),
           ),
-        if (draft == null) ...[
-          // Example shown before any file is picked (design demo).
-          field('Student name', 'Asha Rajesh Verma'),
-          field('Date of birth', '14 Jul 2001'),
-          field('Roll number', 'MCA23-0412'),
-          field('CGPA, Semester 2', '8.74', warn: true),
-        ] else
+        if (draft == null)
+          InfoBanner(
+            tone: Tone.gray,
+            child: Text('No file picked yet. Go back and pick a file or take a photo.', style: AppText.body),
+          )
+        else
           for (final k in draft.fields.keys)
             field(
               fieldLabel(k),

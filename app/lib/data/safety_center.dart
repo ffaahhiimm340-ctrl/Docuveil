@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:docuveil_engine/docuveil_engine.dart';
@@ -36,15 +37,32 @@ class SafetyLog {
 
   static final ValueNotifier<List<FileReport>> reports = ValueNotifier(const []);
 
-  static FileReport check(String fileName, String? path, Uint8List bytes, String text) {
-    final r = FileReport(
+  static FileReport check(String fileName, String? path, Uint8List bytes, String text) =>
+      _record(FileReport(
+        fileName: fileName,
+        path: path,
+        scripts: scanForHiddenScript(fileName, bytes),
+        sensitive: findSensitive(text),
+        shared: path != null && looksShared(path),
+      ));
+
+  /// The same checks, run off the screen's thread so the app stays smooth
+  /// while many files are checked.
+  static Future<FileReport> checkInBackground(String fileName, String? path, Uint8List bytes, String text) async {
+    final (scripts, sensitive) = await Isolate.run(
+      () => (scanForHiddenScript(fileName, bytes), findSensitive(text)),
+    );
+    return _record(FileReport(
       fileName: fileName,
       path: path,
-      scripts: scanForHiddenScript(fileName, bytes),
-      sensitive: findSensitive(text),
+      scripts: scripts,
+      sensitive: sensitive,
       shared: path != null && looksShared(path),
-    );
-    reports.value = [r, ...reports.value];
+    ));
+  }
+
+  static FileReport _record(FileReport r) {
+    reports.value = [r, ...reports.value.take(199)];
     save();
     return r;
   }

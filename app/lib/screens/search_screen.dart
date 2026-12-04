@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/vault.dart';
 import '../data/sample_data.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
@@ -82,15 +83,16 @@ class _SearchScreenState extends State<SearchScreen> {
               onTap: () => setState(() => _place = PlaceKind.phone),
             ),
             OptionPill(
-              'Laptop',
+              'Computer',
               selected: _place == PlaceKind.laptop,
               onTap: () => setState(() => _place = PlaceKind.laptop),
             ),
-            OptionPill(
-              'Drive',
-              selected: _place == PlaceKind.cloud,
-              onTap: () => setState(() => _place = PlaceKind.cloud),
-            ),
+            if (Vault.showSamples)
+              OptionPill(
+                'Drive',
+                selected: _place == PlaceKind.cloud,
+                onTap: () => setState(() => _place = PlaceKind.cloud),
+              ),
           ],
         ),
         Text(

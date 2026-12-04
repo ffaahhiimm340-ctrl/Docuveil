@@ -160,13 +160,33 @@ class SqliteVaultStore implements VaultStore {
 
   static String pathIn(String dir) => p.join(dir, 'vault.db');
 
+  /// Android reads at most about 2 MB of one row at a time ("Row too big to
+  /// fit into CursorWindow"), so a long record is read in pieces.
+  static const _piece = 500000;
+
+  Future<String> _sealedOf(String table, String row, int length) async {
+    if (length <= _piece) {
+      final r = await _db.query(table, columns: ['sealed'], where: 'row = ?', whereArgs: [row]);
+      return r.single['sealed'] as String;
+    }
+    final out = StringBuffer();
+    for (var at = 1; at <= length; at += _piece) {
+      final r = await _db.rawQuery(
+        'SELECT substr(sealed, ?, ?) AS part FROM $table WHERE row = ?',
+        [at, _piece, row],
+      );
+      out.write(r.single['part'] as String);
+    }
+    return out.toString();
+  }
+
   @override
   Future<List<VaultDoc>> all() async {
     final out = <VaultDoc>[];
-    for (final r in await _db.query('docs')) {
-      final record =
-          jsonDecode(await _cipher.open(r['sealed'] as String, r['row'] as String))
-              as Map<String, dynamic>;
+    for (final r in await _db.rawQuery('SELECT row, length(sealed) AS n FROM docs')) {
+      final row = r['row'] as String;
+      final sealed = await _sealedOf('docs', row, r['n'] as int);
+      final record = jsonDecode(await _cipher.open(sealed, row)) as Map<String, dynamic>;
       out.add(
         VaultDoc(
           ExtractedDoc(
@@ -203,7 +223,9 @@ class SqliteVaultStore implements VaultStore {
       'doc_type': d.doc.type.name,
       'location': d.location,
       'fields': jsonEncode(d.doc.fields),
-      'text': d.doc.text,
+      // A paper's text is short; a long file (a book picked by mistake) would
+      // only make the record slow to read.
+      'text': d.doc.text.length > maxText ? d.doc.text.substring(0, maxText) : d.doc.text,
       'file_name': d.fileName,
       'copy_of': d.copyOf,
       'added_at': d.addedAt?.millisecondsSinceEpoch,
@@ -212,12 +234,15 @@ class SqliteVaultStore implements VaultStore {
     },
   );
 
+  /// Most text kept per paper.
+  static const maxText = 100000;
+
   @override
   Future<Object?> readMeta(String key) async {
     final row = _cipher.rowName('meta|$key');
-    final rows = await _db.query('meta', where: 'row = ?', whereArgs: [row]);
+    final rows = await _db.rawQuery('SELECT length(sealed) AS n FROM meta WHERE row = ?', [row]);
     if (rows.isEmpty) return null;
-    return jsonDecode(await _cipher.open(rows.single['sealed'] as String, row));
+    return jsonDecode(await _cipher.open(await _sealedOf('meta', row, rows.single['n'] as int), row));
   }
 
   @override

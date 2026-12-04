@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart' as hash;
 import 'package:docuveil_engine/docuveil_engine.dart';
@@ -235,20 +236,41 @@ class AutoIntake {
   /// Check every new file in the folders. With [existing], also files from
   /// before watching started (the owner asked for it).
   static Future<int> scanNow({bool existing = false}) async {
-    var handled = 0;
-    for (final dir in folders()) {
-      List<FileSystemEntity> items;
-      try {
-        items = dir.listSync();
-      } catch (_) {
-        continue;
+    var handled = 0, filed = 0, bad = 0;
+    _quiet = existing;
+    try {
+      for (final dir in folders()) {
+        List<FileSystemEntity> items;
+        try {
+          items = dir.listSync();
+        } catch (_) {
+          continue;
+        }
+        for (final f in items.whereType<File>()) {
+          final r = await _enqueue(f, existing: existing);
+          if (r != null) {
+            handled++;
+            if (r.paperId != null) filed++;
+            if (r.bad) bad++;
+          }
+          // Let the screen draw between files.
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
       }
-      for (final f in items.whereType<File>()) {
-        if (await _enqueue(f, existing: existing) != null) handled++;
-      }
+    } finally {
+      _quiet = false;
+    }
+    if (existing && handled > 0) {
+      await _notify(
+        'Files checked',
+        '$handled checked, $filed paper${filed == 1 ? '' : 's'} filed${bad == 0 ? '' : ', $bad need${bad == 1 ? 's' : ''} your attention'}.',
+      );
     }
     return handled;
   }
+
+  /// No notification per file (a summary is shown instead).
+  static bool _quiet = false;
 
   static Future<FoundFile?> _enqueue(File f, {bool existing = false}) {
     final done = _queue.then((_) => handle(f, existing: existing));
@@ -292,7 +314,7 @@ class AutoIntake {
     } catch (_) {
       return null; // still being written, or locked: the next event retries
     }
-    final sha = hash.sha256.convert(bytes).toString();
+    final sha = await Isolate.run(() => hash.sha256.convert(bytes).toString());
     if (_seen[key] == sha) return null;
     _seen[key] = sha;
     if (Vault.docs.value.any((v) => v.sha256 == sha)) {
@@ -303,9 +325,9 @@ class AutoIntake {
     final name = p.basename(path);
     final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
     final text = Intake.readable.contains(ext)
-        ? await Intake.readText(ext, bytes, ocr ?? OcrEngine.forPlatform())
+        ? await Intake.readText(ext, bytes, ocr ?? OcrEngine.forPlatform(), maxPages: 4)
         : const FileText('');
-    final safety = SafetyLog.check(name, path, bytes, text.text);
+    final safety = await SafetyLog.checkInBackground(name, path, bytes, text.text);
 
     FoundFile result;
     final guess = detectType(text.text);
@@ -384,6 +406,7 @@ class AutoIntake {
   }
 
   static Future<void> _notify(String title, String body) async {
+    if (_quiet && title != 'Files checked') return;
     try {
       await Reminders.showNow(_notifyId++, title, body);
     } catch (e) {
