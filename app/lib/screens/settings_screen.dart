@@ -223,7 +223,7 @@ class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> with WidgetsB
               RowTile(
                 leading: const IconTile(Icons.visibility_off_outlined),
                 title: 'Keep checking when the app is closed',
-                subtitle: 'About every 15 minutes (Android may wait longer to save battery).',
+                subtitle: 'About every 15 minutes. On Realme, Oppo, Xiaomi and similar phones, also allow Docuveil to start by itself and run in the background (App info > Battery), or the phone stops it.',
                 trailing: ValueListenableBuilder(
                   valueListenable: AndroidBackground.keepRunning,
                   builder: (context, on, _) => Switch(value: on, onChanged: AndroidBackground.setKeepRunning),
