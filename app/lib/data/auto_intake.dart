@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'audit_rows.dart' show docTitle;
+import 'folder_events.dart';
 import 'intake.dart';
 import 'ocr_service.dart';
 import 'profile.dart';
@@ -206,7 +207,7 @@ class AutoIntake {
     _timer = Timer.periodic(interval, (_) => scanNow());
     for (final dir in folders()) {
       _subs.add(
-        dir.watch().listen((e) {
+        FolderEvents.of(dir).listen((e) {
           if (e.type == FileSystemEvent.delete) return;
           final path = e is FileSystemMoveEvent ? (e.destination ?? e.path) : e.path;
           // Downloads and saves write in pieces: wait until the file settles.

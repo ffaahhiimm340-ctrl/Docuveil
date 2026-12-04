@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/android_background.dart';
 import '../data/auto_intake.dart';
+import '../data/desktop_background.dart';
 import '../data/audit_rows.dart' show docTitle;
 import '../data/derived.dart' show friendlyDate;
 import '../data/pin_lock.dart';
@@ -197,6 +199,36 @@ class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> with WidgetsB
                 },
               ),
             ),
+            if (DesktopBackground.supported) ...[
+              RowTile(
+                leading: const IconTile(Icons.visibility_off_outlined),
+                title: 'Keep checking when the window is closed',
+                subtitle: 'Docuveil stays in the system tray (by the clock). Right-click its icon to quit.',
+                trailing: ValueListenableBuilder(
+                  valueListenable: DesktopBackground.keepRunning,
+                  builder: (context, on, _) => Switch(value: on, onChanged: DesktopBackground.setKeepRunning),
+                ),
+              ),
+              RowTile(
+                leading: const IconTile(Icons.power_settings_new_rounded),
+                title: 'Start when I sign in to Windows',
+                subtitle: 'Opens hidden in the tray, so new files are checked from the start.',
+                trailing: ValueListenableBuilder(
+                  valueListenable: DesktopBackground.startWithWindows,
+                  builder: (context, on, _) => Switch(value: on, onChanged: DesktopBackground.setStartWithWindows),
+                ),
+              ),
+            ],
+            if (AndroidBackground.supported)
+              RowTile(
+                leading: const IconTile(Icons.visibility_off_outlined),
+                title: 'Keep checking when the app is closed',
+                subtitle: 'About every 15 minutes. On Realme, Oppo, Xiaomi and similar phones, also allow Docuveil to start by itself and run in the background (App info > Battery), or the phone stops it.',
+                trailing: ValueListenableBuilder(
+                  valueListenable: AndroidBackground.keepRunning,
+                  builder: (context, on, _) => Switch(value: on, onChanged: AndroidBackground.setKeepRunning),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -285,7 +317,7 @@ class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> with WidgetsB
         Text('Papers you already have', style: AppText.t3),
         Text(
           Watcher.supported
-              ? 'Files you added from this computer are checked when Docuveil opens, every 15 minutes while it is open, and when their folder changes. Not while it is closed.'
+              ? 'Files you added from this computer are checked when Docuveil opens, every 15 minutes, and when their folder changes, also while it waits in the tray. Not after you quit it.'
               : 'On a phone, apps cannot watch other apps\' files. Your papers are checked when you add or re-scan them.',
           style: AppText.sub,
         ),

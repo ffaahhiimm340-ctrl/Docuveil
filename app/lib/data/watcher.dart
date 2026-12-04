@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'auto_intake.dart' show StorageAccess;
+import 'folder_events.dart';
 import 'intake.dart';
 import 'ocr_service.dart';
 import 'profile.dart';
@@ -128,7 +129,7 @@ class Watcher {
     for (final dir in folders) {
       if (!Directory(dir).existsSync()) continue;
       _subs.add(
-        Directory(dir).watch().listen((_) {
+        FolderEvents.of(Directory(dir)).listen((_) {
           // Saving a file fires several events; check once they settle.
           _debounce?.cancel();
           _debounce = Timer(const Duration(seconds: 2), checkNow);

@@ -42,11 +42,16 @@ class SyncService {
   static const _keySecret = 'docuveil_pairing';
   static const _keyDevice = 'docuveil_device_id';
   static const _keyRelay = 'docuveil_relay_url';
+  static const _keyToken = 'docuveil_account_token';
+  static const _keyEmail = 'docuveil_account_email';
 
   /// The app's instance; start-up replaces it with one on secure storage.
   static SyncService instance = SyncService();
 
   final PinStore _store;
+
+  @visibleForTesting
+  PinStore get storeForTest => _store;
   final http.Client? client;
 
   PairingSecret? secret;
@@ -65,10 +70,22 @@ class SyncService {
 
   bool get isPaired => secret != null;
 
+  /// The account signed in on the relay (a hosted relay needs one).
+  String? accountToken;
+  final accountEmail = ValueNotifier<String?>(null);
+
+  /// The relay said it needs an account and none is signed in (or the
+  /// sign-in ended): the Devices screen asks the owner to sign in.
+  final needsSignIn = ValueNotifier<bool>(false);
+
   Future<void> load() async {
     final code = await _store.read(_keySecret);
     secret = code == null || code.isEmpty ? null : PairingSecret.decode(code);
     relayUrl = await _store.read(_keyRelay) ?? '';
+    accountToken = await _store.read(_keyToken);
+    if (accountToken?.isEmpty ?? false) accountToken = null;
+    final email = await _store.read(_keyEmail);
+    accountEmail.value = email == null || email.isEmpty ? null : email;
     deviceId = await _store.read(_keyDevice) ?? '';
     if (deviceId.isEmpty) {
       // Random, so the relay does not learn a name like "Asha's phone".
@@ -134,6 +151,8 @@ class SyncService {
 
   Future<void> autoTick(List<VaultDoc> docs) async {
     if (!isPaired || relayUrl.isEmpty || _syncing) return;
+    // Waiting for the owner to sign in: no point asking the relay again.
+    if (needsSignIn.value && accountToken == null) return;
     _syncing = true;
     try {
       final r = await syncNow(docs);
@@ -144,6 +163,15 @@ class SyncService {
       status.value = r.alerts.isEmpty
           ? 'Checked with your other devices at $at: they agree.'
           : 'Checked at $at: ${r.alerts.length} paper${r.alerts.length == 1 ? '' : 's'} differ.';
+    } on RelayException catch (e) {
+      if (e.statusCode == 401) {
+        needsSignIn.value = true;
+        status.value = 'Sign in to sync with your other devices.';
+      } else if (e.statusCode == 403) {
+        status.value = 'These devices are linked to another account. Sign in with that account.';
+      } else {
+        status.value = 'The relay refused the sync (${e.statusCode}).';
+      }
     } catch (e) {
       status.value = 'Could not reach the relay at $relayUrl.';
     } finally {
@@ -177,6 +205,99 @@ class SyncService {
       } catch (e) {
         debugPrint('notification failed: $e');
       }
+    }
+  }
+
+  // --- account on the relay --------------------------------------------------
+
+  Uri _accountUrl(String path) {
+    final base = Uri.parse(relayUrl);
+    return base.replace(path: '${base.path.replaceAll(RegExp(r'/$'), '')}/v1/account$path');
+  }
+
+  /// Whether the relay at [relayUrl] needs an account (it says so on /health).
+  Future<bool> relayNeedsAccount() async {
+    if (relayUrl.isEmpty) return false;
+    final c = client ?? http.Client();
+    try {
+      final r = await c.get(Uri.parse(relayUrl).replace(path: '/health')).timeout(const Duration(seconds: 60));
+      return r.statusCode == 200 && (jsonDecode(r.body) as Map)['login'] == true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
+  /// Sign in, or with [create] make a new account. Returns null on success,
+  /// else the relay's message for the owner.
+  Future<String?> signIn(String email, String password, {bool create = false}) async {
+    if (relayUrl.isEmpty) return 'Set the relay address first.';
+    final c = client ?? http.Client();
+    try {
+      // A free hosted relay may be asleep: waking it takes up to a minute.
+      final r = await c
+          .post(
+            _accountUrl(create ? '/register' : '/login'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'email': email.trim(), 'password': password}),
+          )
+          .timeout(const Duration(seconds: 70));
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      if (r.statusCode != 200) {
+        final d = body['detail'];
+        return d is String ? d : 'Could not sign in (${r.statusCode}).';
+      }
+      accountToken = body['token'] as String;
+      accountEmail.value = body['email'] as String;
+      await _store.write(_keyToken, accountToken!);
+      await _store.write(_keyEmail, accountEmail.value!);
+      needsSignIn.value = false;
+      return null;
+    } catch (e) {
+      return 'Could not reach the relay at $relayUrl.';
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
+  Future<void> signOut() async {
+    final token = accountToken;
+    if (token != null && relayUrl.isNotEmpty) {
+      final c = client ?? http.Client();
+      try {
+        await c
+            .post(_accountUrl('/logout'), headers: {'authorization': 'Bearer $token'})
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {
+        // Signed out on this device either way.
+      } finally {
+        if (client == null) c.close();
+      }
+    }
+    accountToken = null;
+    accountEmail.value = null;
+    await _store.write(_keyToken, '');
+    await _store.write(_keyEmail, '');
+  }
+
+  /// Delete the account and everything its devices sent to the relay.
+  /// Returns null on success, else a message.
+  Future<String?> deleteAccount() async {
+    final token = accountToken;
+    if (token == null) return 'Not signed in.';
+    final c = client ?? http.Client();
+    try {
+      final r = await c
+          .delete(_accountUrl(''), headers: {'authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 70));
+      if (r.statusCode != 200) return 'Could not delete the account (${r.statusCode}).';
+      await signOut();
+      return null;
+    } catch (_) {
+      return 'Could not reach the relay at $relayUrl.';
+    } finally {
+      if (client == null) c.close();
     }
   }
 
@@ -281,7 +402,7 @@ class SyncService {
     final s = secret;
     if (s == null) throw StateError('This device is not paired yet.');
     if (relayUrl.isEmpty) throw StateError('No relay address set.');
-    final relay = RelayClient(Uri.parse(relayUrl), s, deviceId, client: client);
+    final relay = RelayClient(Uri.parse(relayUrl), s, deviceId, client: client, authToken: accountToken);
     final local = <String, FingerprintSet>{};
     final fields = <String>{};
     final docOf = <String, VaultDoc>{};

@@ -8,7 +8,7 @@ one they saw, which is all they need.
 import json
 import time
 
-from sqlalchemy import Column, Float, Integer, String, Text, create_engine, select
+from sqlalchemy import Column, Float, Integer, String, Text, create_engine, delete, select
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from .main import FingerprintIn
@@ -49,6 +49,11 @@ class SqlStore:
             s.add(row)
             s.commit()
             return row.seq
+
+    def forget(self, owner: str) -> None:
+        with Session(self.engine) as s:
+            s.execute(delete(FingerprintRow).where(FingerprintRow.owner == owner))
+            s.commit()
 
     def changes(self, owner: str, since: int, device_id: str) -> list[dict]:
         with Session(self.engine) as s:
