@@ -8,31 +8,47 @@ import 'app_colors.dart';
 class AppText {
   AppText._();
 
+  /// GoogleFonts builds (and looks up) a font on every call, and these styles
+  /// are read from many `build` methods, so each distinct style is made once.
+  static final _cache = <Object, TextStyle>{};
+
   static TextStyle _lexend(
     double size,
     FontWeight w, {
     Color? color,
     double? height,
     double? spacing,
-  }) => GoogleFonts.lexend(
-    fontSize: size,
-    fontWeight: w,
-    color: color ?? AppColors.ink,
-    height: height,
-    letterSpacing: spacing,
-  );
+  }) {
+    final c = color ?? AppColors.ink;
+    return _cache.putIfAbsent(
+      ('lexend', size, w, c, height, spacing),
+      () => GoogleFonts.lexend(
+        fontSize: size,
+        fontWeight: w,
+        color: c,
+        height: height,
+        letterSpacing: spacing,
+      ),
+    );
+  }
 
   static TextStyle _body(
     double size,
     FontWeight w, {
     Color? color,
     double? height,
-  }) => GoogleFonts.atkinsonHyperlegible(
-    fontSize: size,
-    fontWeight: w,
-    color: color ?? AppColors.ink,
-    height: height,
-  );
+  }) {
+    final c = color ?? AppColors.ink;
+    return _cache.putIfAbsent(
+      ('atkinson', size, w, c, height),
+      () => GoogleFonts.atkinsonHyperlegible(
+        fontSize: size,
+        fontWeight: w,
+        color: c,
+        height: height,
+      ),
+    );
+  }
 
   /// Big screen title, e.g. "Good morning, Asha".
   static TextStyle get t0 =>
@@ -63,9 +79,9 @@ class AppText {
   static TextStyle get button => _body(18, FontWeight.w700);
 
   /// File paths are shown in a monospace face so they are easy to read exactly.
-  static TextStyle get path => const TextStyle(
+  static TextStyle get path => TextStyle(
     fontFamily: 'Consolas',
-    fontFamilyFallback: ['Menlo', 'Courier New', 'monospace'],
+    fontFamilyFallback: const ['Menlo', 'Courier New', 'monospace'],
     fontSize: 13.5,
     height: 1.35,
     color: AppColors.ink2,

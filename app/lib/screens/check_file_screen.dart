@@ -224,7 +224,7 @@ class _Result extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: c.oldValue,
-                          style: const TextStyle(
+                          style: TextStyle(
                             decoration: TextDecoration.lineThrough,
                             color: AppColors.ink2,
                           ),

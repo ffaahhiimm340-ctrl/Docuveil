@@ -10,6 +10,7 @@ import '../data/pin_lock.dart';
 import '../data/watcher.dart';
 import '../data/sync_service.dart';
 import '../data/vault.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/buttons.dart';
@@ -37,7 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           leading: IconTile(icon, size: 44),
           title: title,
           subtitle: sub,
-          trailing: const Icon(
+          trailing: Icon(
             Icons.chevron_right_rounded,
             color: AppColors.ink2,
           ),
@@ -62,6 +63,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 10),
               const TextSizeChoice(),
+            ],
+          ),
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Appearance', style: AppText.t3),
+              Text('Light, dark, or the same as your device.', style: AppText.small),
+              const SizedBox(height: 10),
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: AppState.themeMode,
+                builder: (context, mode, _) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (m, label, icon) in const [
+                      (ThemeMode.system, 'Device', Icons.brightness_auto_rounded),
+                      (ThemeMode.light, 'Light', Icons.light_mode_outlined),
+                      (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
+                    ])
+                      OptionPill(
+                        label,
+                        icon: icon,
+                        selected: mode == m,
+                        onTap: () => AppState.setThemeMode(m),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

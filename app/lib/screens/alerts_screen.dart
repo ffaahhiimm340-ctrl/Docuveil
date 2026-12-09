@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,6 +24,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final all = SampleData.alerts;
     final shown = switch (_filter) {
       'urgent' => all.where((a) => a.group == 'urgent').toList(),
@@ -89,7 +91,7 @@ class _AlertCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final paper = alert.paperId == null
         ? null
-        : SampleData.paperById(alert.paperId!);
+        : SampleData.paperOrNull(alert.paperId!);
     return AppCard(
       borderColor: alert.group == 'urgent' ? AppColors.bad : null,
       onTap: () {

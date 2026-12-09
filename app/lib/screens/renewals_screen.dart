@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 
 import '../data/reminders.dart';
@@ -24,6 +25,7 @@ class _RenewalsScreenState extends State<RenewalsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     Widget toggle(String label, bool v, ValueChanged<bool> on) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(

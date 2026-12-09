@@ -84,7 +84,10 @@ List<AlertItem> alertsFrom(
       (c) => c.state == CopyState.changed || c.state == CopyState.review,
     );
     if (p.status == PaperStatus.changed) {
-      final copy = flagged.firstWhere((c) => c.state == CopyState.changed);
+      final copy = flagged.firstWhere(
+        (c) => c.state == CopyState.changed,
+        orElse: () => flagged.first,
+      );
       final original = p.copies.firstWhere(
         (c) => c.state == CopyState.original,
         orElse: () => p.copies.first,
@@ -178,11 +181,12 @@ PlaceKind placeKindOf(String location) {
 CopySnapshot _snapshot(VaultDoc v, {required bool original}) => CopySnapshot(
   kind: placeKindOf(v.location),
   placeName: v.location,
-  path: v.fileName ?? v.doc.id,
+  path: v.sourcePath ?? v.fileName ?? v.doc.id,
   sha256: v.doc.id,
   doc: v.doc,
   original: original,
   addedAt: v.addedAt,
+  sourcePath: v.sourcePath,
 );
 
 /// Papers the owner added, each original with its copies.

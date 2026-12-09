@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,6 +24,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final wide = Breakpoints.isWide(context);
     final papers = SampleData.papers;
     final single = papers.where((p) => p.copies.length == 1).toList();
@@ -169,7 +171,7 @@ class _ByPlace extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             for (final e in entries) ...[
-              const Divider(height: 1, color: AppColors.line),
+              Divider(height: 1, color: AppColors.line),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: InkWell(

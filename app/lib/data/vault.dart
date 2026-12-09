@@ -331,6 +331,23 @@ class Vault {
   static Future<void> setSamplesChoice(bool show) async {
     samplesChoice = show;
     await saveMeta('show_samples', show);
+    // Sample papers (and their alerts) appear or go: tell the listeners.
+    docs.value = [...docs.value];
+  }
+
+  /// Read the papers again from the database. Another process (the Android
+  /// background job) writes the same file while the app is closed or in the
+  /// background, so the app calls this when it comes back to the front.
+  static Future<void> refresh() async {
+    final store = _store;
+    if (store == null || unreadable) return;
+    final stored = await store.all();
+    if (stored.isEmpty) return;
+    final now = docs.value;
+    final same = stored.length == now.length &&
+        [for (final d in stored) '${d.doc.id}|${d.sha256}|${d.addedAt}'].join(',') ==
+            [for (final d in now) '${d.doc.id}|${d.sha256}|${d.addedAt}'].join(',');
+    if (!same) docs.value = stored;
   }
   static final _memory = MemoryVaultStore();
 

@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,6 +20,7 @@ class PaperDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final paper = SampleData.paperById(paperId);
     final wide = Breakpoints.isWide(context);
 

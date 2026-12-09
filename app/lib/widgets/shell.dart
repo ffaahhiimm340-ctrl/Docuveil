@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -48,7 +49,7 @@ class AppShell extends StatelessWidget {
         body: Row(
           children: [
             _SideNav(location: location),
-            const VerticalDivider(width: 1, color: AppColors.line),
+            VerticalDivider(width: 1, color: AppColors.line),
             Expanded(child: child),
           ],
         ),
@@ -73,6 +74,7 @@ class _SideNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     return Container(
       width: 260,
       color: AppColors.card,
@@ -84,7 +86,7 @@ class _SideNav extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
             child: Row(
               children: [
-                const SealRing(size: 38, baseColor: AppColors.brand),
+                SealRing(size: 38, baseColor: AppColors.brand),
                 const SizedBox(width: 10),
                 Text(
                   'Docuveil',
@@ -140,7 +142,7 @@ class _SideNav extends StatelessWidget {
             on: _on('/settings'),
           ),
           const Spacer(),
-          const Divider(color: AppColors.line),
+          Divider(color: AppColors.line),
           const _TextSizePicker(),
         ],
       ),
@@ -214,7 +216,7 @@ class _Badge extends StatelessWidget {
     alignment: Alignment.center,
     child: Text(
       '$count',
-      style: AppText.smallBold.copyWith(color: Colors.white, fontSize: 13),
+      style: AppText.smallBold.copyWith(color: AppColors.onBrand, fontSize: 13),
     ),
   );
 }
@@ -258,7 +260,7 @@ class TextSizeChoice extends StatelessWidget {
                 selected: on,
                 label: 'Text size $tip',
                 child: Material(
-                  color: on ? AppColors.brandTint : Colors.white,
+                  color: on ? AppColors.brandTint : AppColors.surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                     side: BorderSide(
@@ -309,6 +311,7 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     Widget item(String label, IconData icon, String route, {int? badge}) {
       final on = route == '/' ? location == '/' : location.startsWith(route);
       final color = on ? AppColors.brand : AppColors.ink2;
@@ -350,7 +353,7 @@ class _BottomNav extends StatelessWidget {
       color: AppColors.card,
       elevation: 0,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(top: BorderSide(color: AppColors.line)),
         ),
         child: SafeArea(
@@ -384,9 +387,9 @@ class _BottomNav extends StatelessWidget {
                                   width: 5,
                                 ),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.add_rounded,
-                                color: Colors.white,
+                                color: AppColors.onBrand,
                                 size: 30,
                               ),
                             ),

@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -40,6 +41,7 @@ class _PapersScreenState extends State<PapersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final wide = Breakpoints.isWide(context);
     final all = SampleData.papers;
     final attention = all.where((p) => p.status != PaperStatus.safe).length;
@@ -121,10 +123,10 @@ class _SearchBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.line, width: 2),
+        side: BorderSide(color: AppColors.line, width: 2),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -134,7 +136,7 @@ class _SearchBox extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 14),
-              const Icon(Icons.search_rounded, color: AppColors.ink2),
+              Icon(Icons.search_rounded, color: AppColors.ink2),
               const SizedBox(width: 10),
               Text(
                 'Search inside your papers',
@@ -187,7 +189,7 @@ class _PapersTable extends StatelessWidget {
             ),
           ),
           for (final p in papers) ...[
-            const Divider(height: 1, color: AppColors.line),
+            Divider(height: 1, color: AppColors.line),
             InkWell(
               onTap: () => context.go('/papers/${p.id}'),
               child: Padding(

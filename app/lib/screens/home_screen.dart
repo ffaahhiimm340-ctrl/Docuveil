@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -20,6 +21,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final wide = Breakpoints.isWide(context);
     final papers = SampleData.papers;
     final changed = papers.where((p) => p.hasChange).toList();
@@ -94,7 +96,7 @@ class HomeScreen extends StatelessWidget {
               style: IconButton.styleFrom(
                 minimumSize: const Size(48, 48),
                 backgroundColor: AppColors.card,
-                side: const BorderSide(color: AppColors.line, width: 2),
+                side: BorderSide(color: AppColors.line, width: 2),
               ),
               icon: Text('A', style: AppText.t3),
             ),
@@ -297,6 +299,7 @@ class _ComingUp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     return AppCard(
       radius: 24,
       padding: const EdgeInsets.all(22),
@@ -343,7 +346,7 @@ class _ComingUp extends StatelessWidget {
                 ],
               ),
             ),
-          const Divider(color: AppColors.line),
+          Divider(color: AppColors.line),
           const SizedBox(height: 4),
           Text(
             'Tip: your degree certificate has only one copy. Add a backup so a loss is not a problem.',

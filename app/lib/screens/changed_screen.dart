@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,6 +20,7 @@ class ChangedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final paper = SampleData.paperById(paperId);
     final change = paper.fields.firstWhere(
       (f) => f.isChanged,
@@ -79,9 +81,21 @@ class ChangedScreen extends StatelessWidget {
               style: AppText.smallBold.copyWith(color: tone.fg, fontSize: 16),
             ),
             Text(place, style: AppText.small),
-            if (wide) PathText(path),
+            if (wide) Text(path, style: AppText.path, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
-            Text(value, style: AppText.num(wide ? 52 : 34)),
+            // A value read from a page of text can be a whole sentence: show
+            // it smaller and cut it, with the full text on hover or long-press.
+            Tooltip(
+              message: value,
+              child: Text(
+                value,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.num(
+                  value.length > 40 ? (wide ? 22 : 18) : (value.length > 18 ? (wide ? 34 : 24) : (wide ? 52 : 34)),
+                ),
+              ),
+            ),
           ],
         ),
       ),

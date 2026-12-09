@@ -62,7 +62,7 @@ class AppButton extends StatelessWidget {
         onPressed: onPressed ?? () {},
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onBrand,
           minimumSize: const Size(0, 56),
           padding: const EdgeInsets.symmetric(horizontal: 22),
           shape: shape,
@@ -73,7 +73,7 @@ class AppButton extends StatelessWidget {
       _Kind.secondary => OutlinedButton(
         onPressed: onPressed ?? () {},
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.surface,
           foregroundColor: accent,
           minimumSize: const Size(0, 52),
           padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -122,7 +122,7 @@ class OptionPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = selected ? AppColors.brand : AppColors.ink;
     return Material(
-      color: selected ? AppColors.brandTint : Colors.white,
+      color: selected ? AppColors.brandTint : AppColors.surface,
       shape: StadiumBorder(
         side: BorderSide(
           color: selected ? AppColors.brand : AppColors.line,

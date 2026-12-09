@@ -58,7 +58,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
               children: [
-                const Center(
+                Center(
                   child: SealRing(size: 84, baseColor: AppColors.brand),
                 ),
                 const SizedBox(height: 10),

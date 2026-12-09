@@ -2,13 +2,9 @@ import 'package:docuveil_engine/docuveil_engine.dart' show DocType, ExtractedDoc
 
 import '../models/models.dart';
 import 'copy_check.dart';
-import '../theme/app_colors.dart';
-import 'derived.dart';
-import 'safety_center.dart';
-import 'sync_service.dart';
+import 'derived.dart' show sourcesFromVault;
+import 'derived_state.dart';
 import 'vault.dart';
-import 'watcher.dart';
-import 'audit_rows.dart' show docTitle;
 
 // NOTE: rebuilt to match the screens (the original was never committed, see
 // PR #3). Everything here is synthetic: a fictional person, "Asha Verma".
@@ -197,49 +193,28 @@ class SampleData {
   ];
 
   /// Sample papers plus everything the owner has added.
-  static List<PaperSource> get allSources => [
-    if (Vault.showSamples) ...sources,
-    ...sourcesFromVault(Vault.docs.value),
-  ];
+  static List<PaperSource> get allSources => Derived.instance.snapshot.sources;
 
   /// Only what the owner added: the sample papers must not send reminders.
   static List<PaperSource> get ownerSources =>
       sourcesFromVault(Vault.docs.value);
 
-  static List<Paper> get papers => [for (final s in allSources) checkPaper(s)];
+  // These read the cached snapshot (data/derived_state.dart): the papers are
+  // compared once per change, not once per call.
+  static List<Paper> get papers => Derived.instance.snapshot.papers;
+
+  /// The paper with [id], or null when it is not shown any more.
+  static Paper? paperOrNull(String id) => Derived.instance.snapshot.paperOrNull(id);
 
   static Paper paperById(String id) {
-    final all = papers;
-    return all.firstWhere((p) => p.id == id, orElse: () => all.first);
+    final snap = Derived.instance.snapshot;
+    return snap.paperOrNull(id) ?? snap.papers.first;
   }
 
-  static List<AlertItem> get alerts => [
-    for (final m in Watcher.missing.value)
-      AlertItem(
-        group: 'soon',
-        tone: Tone.look,
-        title: '${docTitle(m.doc.doc.type)} file moved or deleted',
-        text: 'It is no longer at ${m.path}. If you moved it, add it again from the new place.',
-        paperId: m.doc.copyOf ?? m.doc.doc.id,
-      ),
-    if (DecoyGuard.alarm.value != null)
-      AlertItem(
-        group: 'urgent',
-        tone: Tone.bad,
-        title: 'Ransomware guard warning',
-        text: '${DecoyGuard.alarm.value} Stop syncing and check this computer.',
-      ),
-    ...syncAlerts(SyncService.instance.alerts.value, SyncService.instance.paperIds),
-    ...alertsFrom(papers, renewalsFrom(allSources, DateTime.now())),
-  ];
+  static List<AlertItem> get alerts => Derived.instance.snapshot.alerts;
 
-  static int get urgentCount => alerts.where((a) => a.group == 'urgent').length;
-
-
-
+  static int get urgentCount => Derived.instance.snapshot.urgentCount;
 
   /// Renewal dates from the papers themselves, soonest first.
-  static List<DateItem> get dates => [
-    for (final r in renewalsFrom(allSources, DateTime.now())) r.$1,
-  ];
+  static List<DateItem> get dates => Derived.instance.snapshot.dates;
 }
