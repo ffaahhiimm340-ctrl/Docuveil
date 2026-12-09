@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -50,6 +51,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final hits = _hits;
     return PageScaffold(
       title: 'Search your papers',

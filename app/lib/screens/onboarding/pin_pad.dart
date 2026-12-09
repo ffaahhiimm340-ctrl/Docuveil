@@ -164,12 +164,12 @@ class _Key extends StatelessWidget {
     if (k == 'fp' && !showFingerprint) return const SizedBox(height: 60);
 
     final Widget face = switch (k) {
-      'del' => const Icon(
+      'del' => Icon(
         Icons.backspace_outlined,
         size: 26,
         color: AppColors.ink,
       ),
-      'fp' => const Icon(
+      'fp' => Icon(
         Icons.fingerprint_rounded,
         size: 30,
         color: AppColors.brand,
@@ -187,10 +187,10 @@ class _Key extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: Colors.white,
+        color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.line, width: 2),
+          side: BorderSide(color: AppColors.line, width: 2),
         ),
         child: InkWell(
           customBorder: RoundedRectangleBorder(

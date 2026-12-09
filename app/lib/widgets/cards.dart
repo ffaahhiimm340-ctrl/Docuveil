@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/open_file.dart';
 import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -13,7 +14,7 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.color = AppColors.card,
+    this.color,
     this.borderColor,
     this.radius = 20,
     this.onTap,
@@ -21,7 +22,7 @@ class AppCard extends StatelessWidget {
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
+  final Color? color;
   final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
@@ -35,7 +36,7 @@ class AppCard extends StatelessWidget {
           : BorderSide(color: borderColor!, width: 2),
     );
     return Material(
-      color: color,
+      color: color ?? AppColors.card,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
@@ -92,7 +93,24 @@ class PathText extends StatelessWidget {
   Widget build(BuildContext context) => Text(path, style: AppText.path);
 }
 
-/// The core "where is my file?" line: place icon, place name, state, exact path.
+/// Opens a copy's file and says in plain words if it could not be opened.
+Future<void> openCopy(BuildContext context, PaperCopy copy) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final result = await FileOpener.open(copy.sourcePath);
+  if (result.ok) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        duration: const Duration(seconds: 8),
+        showCloseIcon: true,
+      ),
+    );
+}
+
+/// The core "where is my file?" line: place icon, place name, state, exact
+/// path. Tapping it opens the file in the system's own program.
 class CopyLine extends StatelessWidget {
   const CopyLine(this.copy, {super.key, this.compact = false});
 
@@ -101,43 +119,62 @@ class CopyLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          IconTile(
-            copy.kind.icon,
-            tone: copy.state.tone,
-            size: compact ? 40 : 44,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+    final canOpen = copy.sourcePath != null;
+    return Semantics(
+      button: true,
+      label: canOpen
+          ? 'Open ${copy.placeName} copy: ${copy.path}'
+          : '${copy.placeName} copy, no file to open',
+      child: InkWell(
+        onTap: () => openCopy(context, copy),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconTile(
+                copy.kind.icon,
+                tone: copy.state.tone,
+                size: compact ? 40 : 44,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      copy.placeName,
-                      style: AppText.t3.copyWith(fontSize: compact ? 17 : 18),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          copy.placeName,
+                          style: AppText.t3.copyWith(fontSize: compact ? 17 : 18),
+                        ),
+                        StatusChip(
+                          copy.state.label,
+                          tone: copy.state.tone,
+                          compact: true,
+                        ),
+                      ],
                     ),
-                    StatusChip(
-                      copy.state.label,
-                      tone: copy.state.tone,
-                      compact: true,
-                    ),
+                    const SizedBox(height: 2),
+                    PathText(copy.path),
                   ],
                 ),
-                const SizedBox(height: 2),
-                PathText(copy.path),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: canOpen ? 'Open this file' : 'No file to open',
+                child: Icon(
+                  Icons.open_in_new_rounded,
+                  size: 22,
+                  color: canOpen ? AppColors.brand : AppColors.line,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -155,7 +192,7 @@ class CopyLines extends StatelessWidget {
     return Column(
       children: [
         for (var i = 0; i < copies.length; i++) ...[
-          if (i > 0) const Divider(height: 1, color: AppColors.line),
+          if (i > 0) Divider(height: 1, color: AppColors.line),
           CopyLine(copies[i], compact: compact),
         ],
       ],
@@ -239,7 +276,7 @@ class PaperRow extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
+          Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
         ],
       ),
     );
@@ -260,7 +297,7 @@ class ListGroup extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: AppColors.line),
+            if (i > 0) Divider(height: 1, color: AppColors.line),
             children[i],
           ],
         ],

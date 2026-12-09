@@ -39,6 +39,10 @@ TypeGuess detectType(String text) {
     if (words.contains(RegExp(_fold(phrase, phrase: true)))) points[type] = (points[type] ?? 0) + n;
   }
 
+  void penalty(DocType type, int n) {
+    if (points.containsKey(type)) points[type] = points[type]! - n;
+  }
+
   void shape(DocType type, int n, RegExp p) {
     if (text.contains(p)) points[type] = (points[type] ?? 0) + n;
   }
@@ -84,9 +88,30 @@ TypeGuess detectType(String text) {
   add(DocType.passport, 3, r'republic of india');
   add(DocType.passport, 2, r'country code|date of expiry|given name');
 
+  // Tax paperwork that only mentions a PAN: challans, return acknowledgements,
+  // assessment notices. It carries a PAN number and "Income Tax" wording, so
+  // without this it scores like the card itself. A card has none of these
+  // words, and an ID card is short: a long document is not one.
+  final taxPaperwork = RegExp(
+    _fold(
+      r'challan|acknowledg(e)?ment|assessment year|assessee|e-?filing|itns|bsr code|'
+      r'tax (deducted|payable|paid)|income tax return|\bitr\b|form ?(26as|16a?)|'
+      r'tax invoice|receipt',
+      phrase: true,
+    ),
+  );
+  if (words.contains(taxPaperwork)) {
+    penalty(DocType.pan, 8);
+    penalty(DocType.aadhaar, 4);
+  }
+  if (text.length > 2500) {
+    penalty(DocType.pan, 8);
+    penalty(DocType.aadhaar, 8);
+  }
+
   // An insurance "policy certificate" also scores for certificates; the
   // margin in [TypeGuess.confident] leaves such close calls to the owner.
-  final ranked = points.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final ranked = points.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
   if (ranked.isEmpty) return const TypeGuess(null, 0, 0);
   final best = ranked.first;
   final second = ranked.length > 1 ? ranked[1].value : 0;

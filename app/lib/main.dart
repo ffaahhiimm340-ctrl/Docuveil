@@ -11,6 +11,7 @@ import 'data/android_background.dart';
 import 'data/auto_intake.dart';
 import 'data/desktop_background.dart';
 import 'data/audit_rows.dart' show loadDoneSteps;
+import 'data/derived_state.dart';
 import 'data/pin_lock.dart';
 import 'data/profile.dart';
 import 'data/reminders.dart';
@@ -21,6 +22,7 @@ import 'data/vault_cipher.dart';
 import 'data/watcher.dart';
 import 'router.dart';
 import 'state/app_state.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main(List<String> args) async {
@@ -96,6 +98,7 @@ Future<void> _openVault() async {
     }
   }
 
+  await step('appearance', AppState.loadThemeMode);
   await step('samples', Vault.loadSamplesChoice);
   await step('profile', Profile.load);
   await step('fix steps', loadDoneSteps);
@@ -117,29 +120,69 @@ Future<void> _openVault() async {
   });
 }
 
-class DocuveilApp extends StatelessWidget {
+class DocuveilApp extends StatefulWidget {
   const DocuveilApp({super.key});
 
   @override
+  State<DocuveilApp> createState() => _DocuveilAppState();
+}
+
+class _DocuveilAppState extends State<DocuveilApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Derived.instance.bind();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The Android background job writes the vault while the app is away:
+    // read it again so its findings (and their alerts) show up.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(Vault.refresh().catchError((Object e) => debugPrint('Refresh failed: $e')));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: AppState.textScale,
-      builder: (context, scale, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.textScale, AppState.themeMode]),
+      builder: (context, _) {
+        final scale = AppState.textScale.value;
         return MaterialApp.router(
           title: 'Docuveil',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: AppState.themeMode.value,
           routerConfig: appRouter,
           builder: (context, child) {
+            // Widgets read colours from AppColors, so tell it which palette is
+            // on and rebuild the pages when that changes.
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            AppColors.dark = dark;
             // Honour the person's own text size on top of the system setting.
             final media = MediaQuery.of(context);
-            return MediaQuery(
-              data: media.copyWith(
-                textScaler: TextScaler.linear(
-                  media.textScaler.scale(1) * scale,
+            return DerivedScope(
+              notifier: Derived.instance,
+              child: MediaQuery(
+                data: media.copyWith(
+                  textScaler: TextScaler.linear(
+                    media.textScaler.scale(1) * scale,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(dark),
+                  child: child ?? const SizedBox.shrink(),
                 ),
               ),
-              child: child ?? const SizedBox.shrink(),
             );
           },
         );

@@ -295,95 +295,105 @@ class _Table extends StatelessWidget {
   const _Table(this.view);
   final AuditView view;
 
+  /// Fixed column widths: with many papers, equal shares of the page left
+  /// each column a few letters wide. The table scrolls sideways instead.
+  static const _detailW = 150.0, _paperW = 170.0, _resultW = 130.0, _gap = 16.0;
+
   @override
   Widget build(BuildContext context) {
     final papers = view.papers, places = view.where, rows = view.rows;
-    Widget head(String t, String w) => Expanded(
-      flex: 2,
-      child: Column(
+    final width = _detailW + papers.length * _paperW + _resultW + _gap * (papers.length + 2);
+
+    Widget cell(double w, Widget child) => Padding(
+      padding: const EdgeInsets.only(right: _gap),
+      child: SizedBox(width: w, child: child),
+    );
+
+    Widget head(String t, String w) => cell(
+      _paperW,
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t, style: AppText.smallBold),
-          Text(w, style: AppText.small.copyWith(fontSize: 13)),
+          Text(t, style: AppText.smallBold, maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(w, style: AppText.small.copyWith(fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
     );
+
     return AppCard(
       radius: 24,
       padding: const EdgeInsets.all(8),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final table = SizedBox(
+            width: width > box.maxWidth ? width : box.maxWidth,
+            child: Column(
               children: [
-                Expanded(
-                  flex: 2,
-                  child: Text('Detail', style: AppText.smallBold),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      cell(_detailW, Text('Detail', style: AppText.smallBold)),
+                      for (var i = 0; i < papers.length; i++) head(papers[i], places[i]),
+                      cell(_resultW, Text('Result', style: AppText.smallBold)),
+                    ],
+                  ),
                 ),
-                for (var i = 0; i < papers.length; i++)
-                  head(papers[i], places[i]),
-                Expanded(
-                  flex: 2,
-                  child: Text('Result', style: AppText.smallBold),
-                ),
-              ],
-            ),
-          ),
-          for (final r in rows) ...[
-            const Divider(height: 1, color: AppColors.line),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(flex: 2, child: Text(r.detail, style: AppText.t3)),
-                  for (var i = 0; i < papers.length; i++)
-                    Expanded(
-                      flex: 2,
-                      child: Container(
-                        padding: i == r.oddIndex
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
-                              )
-                            : EdgeInsets.zero,
-                        decoration: i == r.oddIndex
-                            ? BoxDecoration(
-                                color: r.verdict.tone.bg,
-                                borderRadius: BorderRadius.circular(8),
-                              )
-                            : null,
-                        child: Text(
-                          r.values[i] ?? 'Not shown',
-                          style: AppText.body.copyWith(
-                            color: i == r.oddIndex
-                                ? r.verdict.tone.fg
-                                : (r.values[i] == null
-                                      ? AppColors.ink2
-                                      : AppColors.ink),
-                            fontWeight: i == r.oddIndex
-                                ? FontWeight.w700
-                                : FontWeight.w400,
+                for (final r in rows) ...[
+                  Divider(height: 1, color: AppColors.line),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        cell(_detailW, Text(r.detail, style: AppText.t3)),
+                        for (var i = 0; i < papers.length; i++)
+                          cell(
+                            _paperW,
+                            Tooltip(
+                              // A long value is cut to three lines; hover or
+                              // long-press shows all of it.
+                              message: r.values[i] ?? 'Not shown',
+                              child: Container(
+                                padding: i == r.oddIndex
+                                    ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+                                    : EdgeInsets.zero,
+                                decoration: i == r.oddIndex
+                                    ? BoxDecoration(
+                                        color: r.verdict.tone.bg,
+                                        borderRadius: BorderRadius.circular(8),
+                                      )
+                                    : null,
+                                child: Text(
+                                  r.values[i] ?? 'Not shown',
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.body.copyWith(
+                                    color: i == r.oddIndex
+                                        ? r.verdict.tone.fg
+                                        : (r.values[i] == null ? AppColors.ink2 : AppColors.ink),
+                                    fontWeight: i == r.oddIndex ? FontWeight.w700 : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        cell(
+                          _resultW,
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: StatusChip(r.verdict.label, tone: r.verdict.tone, compact: true),
                           ),
                         ),
-                      ),
-                    ),
-                  Expanded(
-                    flex: 2,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: StatusChip(
-                        r.verdict.label,
-                        tone: r.verdict.tone,
-                        compact: true,
-                      ),
+                      ],
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-          ],
-        ],
+          );
+          return SingleChildScrollView(scrollDirection: Axis.horizontal, child: table);
+        },
       ),
     );
   }
@@ -458,7 +468,7 @@ class FixStep extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(color: tone.fg, shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: Text('$n', style: AppText.t3.copyWith(color: Colors.white)),
+            child: Text('$n', style: AppText.t3.copyWith(color: AppColors.onBrand)),
           ),
           const SizedBox(width: 14),
           Expanded(

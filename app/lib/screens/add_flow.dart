@@ -1,3 +1,4 @@
+import '../data/derived_state.dart';
 import 'package:docuveil_engine/docuveil_engine.dart' show DocType, Verdict, fieldLabel;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -92,7 +93,7 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
+          Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
         ],
       ),
     );
@@ -168,7 +169,7 @@ class AddCheckScreen extends StatelessWidget {
                     ? InputDecoration(
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
+                          borderSide: BorderSide(
                             color: AppColors.warnBorder,
                             width: 2,
                           ),
@@ -237,9 +238,9 @@ class AddCheckScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.brandTint,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFC5CBF3), width: 2),
+                  border: Border.all(color: AppColors.brand.withAlpha(110), width: 2),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.description_outlined,
                   color: AppColors.brand,
                 ),
@@ -355,7 +356,7 @@ class AddCheckScreen extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.smartphone_rounded, color: AppColors.brand),
+              Icon(Icons.smartphone_rounded, color: AppColors.brand),
               const SizedBox(width: 12),
               Expanded(
                 child: Text.rich(
@@ -391,6 +392,7 @@ class AddSavedScreen extends StatefulWidget {
 class _AddSavedScreenState extends State<AddSavedScreen> {
   @override
   Widget build(BuildContext context) {
+    context.derived; // rebuild when papers or alerts change
     final saved = Intake.lastSaved;
     final paperId = saved == null ? null : (saved.copyOf ?? saved.doc.id);
     final copies = paperId == null ? 1 : SampleData.paperById(paperId).copies.length;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart' as hash;
 import 'package:flutter/foundation.dart';
@@ -82,7 +83,8 @@ class Watcher {
         }
         checked++;
         final bytes = await file.readAsBytes();
-        final sha = hash.sha256.convert(bytes).toString();
+        // Hashing a big file would freeze the screen on this isolate.
+        final sha = await Isolate.run(() => hash.sha256.convert(bytes).toString());
         if (sha == v.sha256) continue;
         // Changed on disk: read it again and keep it as a copy of the
         // original, so it is compared field by field like any other copy.

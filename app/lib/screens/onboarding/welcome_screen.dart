@@ -26,7 +26,7 @@ class WelcomeScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 32, 20, 8),
                     children: [
-                      const Center(
+                      Center(
                         child: SealRing(size: 120, baseColor: AppColors.brand),
                       ),
                       const SizedBox(height: 14),

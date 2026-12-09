@@ -186,9 +186,18 @@ class SyncService {
   /// A notification for each paper that newly differs on another device.
   /// Field names only, never values (it may show on a locked screen).
   Future<void> _notifyNew(List<DivergenceAlert> alerts) async {
+    // Remembered across restarts, so the same difference is not announced
+    // again every time the app starts.
+    if (!_notifiedLoaded) {
+      _notifiedLoaded = true;
+      final saved = await Vault.readMeta('sync_notified');
+      if (saved is List) _notified.addAll(saved.map((e) => '$e'));
+    }
+    var added = false;
     for (final a in alerts) {
       final key = '${a.docTag}|${a.changedFields.join(',')}';
       if (!_notified.add(key)) continue;
+      added = true;
       final id = paperIds[a.docTag];
       final type = Vault.docs.value
           .where((v) => v.doc.id == id)
@@ -206,7 +215,14 @@ class SyncService {
         debugPrint('notification failed: $e');
       }
     }
+    if (added) {
+      // Newest 200 only, so the record stays small.
+      final keep = _notified.toList();
+      await Vault.saveMeta('sync_notified', keep.length > 200 ? keep.sublist(keep.length - 200) : keep);
+    }
   }
+
+  bool _notifiedLoaded = false;
 
   // --- account on the relay --------------------------------------------------
 

@@ -325,9 +325,18 @@ class AutoIntake {
 
     final name = p.basename(path);
     final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
-    final text = Intake.readable.contains(ext)
-        ? await Intake.readText(ext, bytes, ocr ?? OcrEngine.forPlatform(), maxPages: 4)
-        : const FileText('');
+    // A password-protected or damaged PDF throws here. It must not stop the
+    // whole scan: the file is still safety-checked and listed as unreadable.
+    var unreadable = false;
+    FileText text = const FileText('');
+    if (Intake.readable.contains(ext)) {
+      try {
+        text = await Intake.readText(ext, bytes, ocr ?? OcrEngine.forPlatform(), maxPages: 4);
+      } catch (e) {
+        debugPrint('Could not read $name: $e');
+        unreadable = true;
+      }
+    }
     final safety = await SafetyLog.checkInBackground(name, path, bytes, text.text);
 
     FoundFile result;
@@ -339,7 +348,11 @@ class AutoIntake {
         at: DateTime.now(),
         name: name,
         path: path,
-        outcome: safety.scripts.isEmpty ? 'Checked: not one of your paper types, nothing unsafe found.' : '',
+        outcome: safety.scripts.isEmpty
+            ? (unreadable
+                  ? 'Could not be read (password-protected or damaged), so it was not filed. Nothing unsafe found.'
+                  : 'Checked: not one of your paper types, nothing unsafe found.')
+            : '',
       );
     }
     if (safety.scripts.isNotEmpty) {

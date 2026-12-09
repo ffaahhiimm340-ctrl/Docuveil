@@ -14,8 +14,10 @@ class CopySnapshot {
     required this.doc,
     this.original = false,
     this.addedAt,
+    this.sourcePath,
   });
 
+  final String? sourcePath;
   final DateTime? addedAt;
   final PlaceKind kind;
   final String placeName;
@@ -87,6 +89,7 @@ Paper checkPaper(PaperSource s) {
         path: c.path,
         state: state,
         addedAt: c.addedAt,
+        sourcePath: c.sourcePath,
       ),
     );
   }

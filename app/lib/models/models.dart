@@ -75,7 +75,12 @@ class PaperCopy {
     required this.path,
     this.state = CopyState.same,
     this.addedAt,
+    this.sourcePath,
   });
+
+  /// The real file on this device, when the app kept where it came from.
+  /// Null for sample papers and for files that were only a temporary copy.
+  final String? sourcePath;
 
   final PlaceKind kind;
   final String placeName;
@@ -140,6 +145,14 @@ class AlertItem {
   final String text;
   final String? paperId;
   final String? when;
+
+  AlertItem withoutPaper() => AlertItem(
+    group: group,
+    tone: tone,
+    title: title,
+    text: text,
+    when: when,
+  );
 }
 
 /// A phone or laptop that keeps the owner's papers in sync.

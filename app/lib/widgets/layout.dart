@@ -57,21 +57,28 @@ class PageScaffold extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth + pad * 2),
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 12, pad, 16),
-                    children: [
-                      _Header(
-                        title: title,
-                        subtitle: subtitle,
-                        back: back,
-                        backTo: backTo,
-                        trailing: trailing,
-                        big: bigTitle,
-                        wide: wide,
-                      ),
-                      const SizedBox(height: 14),
-                      ..._spaced(children),
-                    ],
+                  // Built lazily: only the rows on screen are laid out.
+                  child: Builder(
+                    builder: (context) {
+                      final items = [
+                        _Header(
+                          title: title,
+                          subtitle: subtitle,
+                          back: back,
+                          backTo: backTo,
+                          trailing: trailing,
+                          big: bigTitle,
+                          wide: wide,
+                        ),
+                        const SizedBox(height: 14),
+                        ..._spaced(children),
+                      ];
+                      return ListView.builder(
+                        padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 12, pad, 16),
+                        itemCount: items.length,
+                        itemBuilder: (_, i) => items[i],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -149,7 +156,7 @@ class _Header extends StatelessWidget {
                 onTap: () => context.canPop()
                     ? context.pop()
                     : context.go(backTo ?? '/'),
-                child: const SizedBox(
+                child: SizedBox(
                   width: 48,
                   height: 48,
                   child: Icon(Icons.arrow_back_rounded, color: AppColors.ink),

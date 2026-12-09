@@ -34,6 +34,26 @@ void main() {
     }
   });
 
+  test('tax challans and return acknowledgements are not filed as a PAN card', () {
+    // Synthetic text in the usual layout: they carry a PAN-shaped number and
+    // "Income Tax" wording, which is all a card has too.
+    for (final t in [
+      'INCOME TAX DEPARTMENT\nChallan Receipt\nITNS 280\nPAN : ABCPV1234F\n'
+          'Name : ASHA RAJESH VERMA\nAssessment Year : 2024-25\nAmount : Rs. 12,000\nBSR Code : 0510308',
+      'Income Tax Return Acknowledgement\nPAN ABCPV1234F\nName of Assessee : ASHA RAJESH VERMA\n'
+          'Assessment Year 2024-25\nTotal tax payable 0',
+      'Form 26AS Annual Tax Statement\nPermanent Account Number ABCPV1234F\nName of Assessee ASHA RAJESH VERMA',
+    ]) {
+      final g = detectType(t);
+      expect(g.type == DocType.pan && g.confident, isFalse, reason: t);
+    }
+  });
+
+  test('a very long document is not an ID card', () {
+    final long = 'INCOME TAX DEPARTMENT\nABCPV1234F\n${'Some more lines of an ordinary report. ' * 80}';
+    expect(detectType(long).confident, isFalse);
+  });
+
   test('passports are recognised, so they are not filed as another type', () {
     final g = detectType('REPUBLIC OF INDIA\nType P Country Code IND\nPassport No. : B0252326\nDate of Expiry : 01/02/2034');
     expect(g.type, DocType.passport);
