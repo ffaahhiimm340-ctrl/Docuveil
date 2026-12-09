@@ -302,7 +302,8 @@ class _Table extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final papers = view.papers, places = view.where, rows = view.rows;
-    final width = _detailW + papers.length * _paperW + _resultW + _gap * (papers.length + 2);
+    // Plus the 14px padding on each side of a row.
+    final width = _detailW + papers.length * _paperW + _resultW + _gap * (papers.length + 2) + 28;
 
     Widget cell(double w, Widget child) => Padding(
       padding: const EdgeInsets.only(right: _gap),
