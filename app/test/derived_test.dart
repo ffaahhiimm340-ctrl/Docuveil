@@ -45,7 +45,7 @@ void main() {
     List<AlertItem> alerts(String date) {
       final s = policy(date);
       return alertsFrom([checkPaper(s)], renewalsFrom([s], today))
-          .where((a) => a.title.contains('renews'))
+          .where((a) => a.reminder)
           .toList();
     }
 
@@ -53,18 +53,25 @@ void main() {
     expect(soon.group, 'soon');
     expect(soon.tone, Tone.bad); // under 30 days
     expect(soon.text, contains('In 16 days'));
+    expect(soon.reminder, isTrue);
+    expect(soon.toCheck, isFalse); // a reminder is not a "to check" item
 
     final past = alerts('01/10/2026').single;
     expect(past.group, 'urgent');
     expect(past.text, contains('Expired'));
+    expect(past.title, contains('has expired'));
+    expect(past.reminder, isTrue);
 
     expect(alerts('12/03/2030'), isEmpty);
   });
 
   test('the demo tamper raises the urgent alert, with no hand-written text', () {
     final urgent = SampleData.alerts.where((a) => a.group == 'urgent');
-    expect(urgent.single.title, 'Marksheet changed on Google Drive');
-    expect(urgent.single.text, contains('went from 8.74 to 9.40'));
+    // The alert names the paper, the detail, old and new value, and where.
+    expect(urgent.single.title, 'Marksheet: CGPA, Semester 2 changed');
+    expect(urgent.single.text, contains('CGPA, Semester 2 was "8.74", now "9.40"'));
+    expect(urgent.single.text, contains('Google Drive'));
+    expect(urgent.single.reminder, isFalse);
     expect(SampleData.urgentCount, 1);
   });
 

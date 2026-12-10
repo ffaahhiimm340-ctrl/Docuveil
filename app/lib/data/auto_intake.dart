@@ -114,6 +114,15 @@ class AutoIntake {
 
   /// Path -> SHA-256 of files already handled.
   static final Map<String, String> _seen = {};
+
+  /// Size and times of each file when it was last read, so a file that has
+  /// not changed is not read and hashed again on every check. Kept in memory:
+  /// each file is read once per run of the app, then only when it changes.
+  static final Map<String, String> _statSeen = {};
+
+  /// While a scan runs: files done and files to do, for a progress bar.
+  /// Null when no scan is running.
+  static final ValueNotifier<(int, int)?> progress = ValueNotifier(null);
   static final _subs = <StreamSubscription<FileSystemEvent>>[];
   static final Map<String, Timer> _waiting = {};
   static Timer? _timer;
@@ -240,26 +249,31 @@ class AutoIntake {
     var handled = 0, filed = 0, bad = 0;
     _quiet = existing;
     try {
+      // List first, so the progress bar knows how many files there are.
+      final todo = <File>[];
       for (final dir in folders()) {
-        List<FileSystemEntity> items;
         try {
-          items = dir.listSync();
+          todo.addAll(dir.listSync().whereType<File>().where((f) => wanted(f.path)));
         } catch (_) {
           continue;
         }
-        for (final f in items.whereType<File>()) {
-          final r = await _enqueue(f, existing: existing);
-          if (r != null) {
-            handled++;
-            if (r.paperId != null) filed++;
-            if (r.bad) bad++;
-          }
-          // Let the screen draw between files.
-          await Future<void>.delayed(const Duration(milliseconds: 16));
+      }
+      var done = 0;
+      progress.value = (0, todo.length);
+      for (final f in todo) {
+        final r = await _enqueue(f, existing: existing);
+        progress.value = (++done, todo.length);
+        if (r != null) {
+          handled++;
+          if (r.paperId != null) filed++;
+          if (r.bad) bad++;
         }
+        // Let the screen draw between files.
+        await Future<void>.delayed(const Duration(milliseconds: 16));
       }
     } finally {
       _quiet = false;
+      progress.value = null;
     }
     if (existing && handled > 0) {
       await _notify(
@@ -309,6 +323,9 @@ class AutoIntake {
     if (Vault.docs.value.any((v) => v.sourcePath != null && p.normalize(v.sourcePath!).toLowerCase() == key)) {
       return null;
     }
+    // Same size and times as when it was last read and handled: nothing new.
+    final statKey = '${stat.size}|${stat.modified.microsecondsSinceEpoch}|${stat.changed.microsecondsSinceEpoch}';
+    if (_seen.containsKey(key) && _statSeen[key] == statKey) return null;
     final Uint8List bytes;
     try {
       bytes = await file.readAsBytes();
@@ -316,6 +333,7 @@ class AutoIntake {
       return null; // still being written, or locked: the next event retries
     }
     final sha = await Isolate.run(() => hash.sha256.convert(bytes).toString());
+    _statSeen[key] = statKey;
     if (_seen[key] == sha) return null;
     _seen[key] = sha;
     if (Vault.docs.value.any((v) => v.sha256 == sha)) {

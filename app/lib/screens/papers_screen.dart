@@ -57,6 +57,7 @@ class _PapersScreenState extends State<PapersScreen> {
       back: false,
       bigTitle: true,
       maxWidth: wide ? 1180 : 640,
+      gap: 10,
       trailing: wide
           ? SizedBox(
               width: 200,
@@ -100,17 +101,11 @@ class _PapersScreenState extends State<PapersScreen> {
         ),
         if (wide)
           _PapersTable(papers: _shown)
-        else
-          Column(
-            children: [
-              for (final p in _shown) ...[
-                PaperCard(p),
-                const SizedBox(height: 8),
-              ],
-              if (_shown.isEmpty)
-                Text('Nothing here. All good.', style: AppText.sub),
-            ],
-          ),
+        else ...[
+          // One child per paper: only the cards on screen are built.
+          for (final p in _shown) PaperCard(p),
+          if (_shown.isEmpty) Text('Nothing here. All good.', style: AppText.sub),
+        ],
       ],
     );
   }
@@ -150,9 +145,19 @@ class _SearchBox extends StatelessWidget {
   }
 }
 
-class _PapersTable extends StatelessWidget {
+class _PapersTable extends StatefulWidget {
   const _PapersTable({required this.papers});
   final List<Paper> papers;
+
+  @override
+  State<_PapersTable> createState() => _PapersTableState();
+}
+
+class _PapersTableState extends State<_PapersTable> {
+  static const _step = 40;
+  int _limit = _step;
+
+  List<Paper> get papers => widget.papers;
 
   Widget _cell(Paper p, PlaceKind kind) {
     final copy = p.copies.where((c) => c.kind == kind).toList();
@@ -188,7 +193,7 @@ class _PapersTable extends StatelessWidget {
               ],
             ),
           ),
-          for (final p in papers) ...[
+          for (final p in papers.take(_limit)) ...[
             Divider(height: 1, color: AppColors.line),
             InkWell(
               onTap: () => context.go('/papers/${p.id}'),
@@ -216,6 +221,11 @@ class _PapersTable extends StatelessWidget {
               ),
             ),
           ],
+          if (papers.length > _limit)
+            TextButton(
+              onPressed: () => setState(() => _limit += _step),
+              child: Text('Show more (${papers.length - _limit} left)'),
+            ),
         ],
       ),
     );

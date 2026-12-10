@@ -20,39 +20,42 @@ class AlertsScreen extends StatefulWidget {
 }
 
 class _AlertsScreenState extends State<AlertsScreen> {
+  /// `all`, `urgent`, `check` or `reminder`.
   String _filter = 'all';
 
   @override
   Widget build(BuildContext context) {
     context.derived; // rebuild when papers or alerts change
     final all = SampleData.alerts;
-    final shown = switch (_filter) {
-      'urgent' => all.where((a) => a.group == 'urgent').toList(),
-      'soon' => all.where((a) => a.group == 'soon').toList(),
-      _ => all,
-    };
+    // Three counts that never overlap, so they add up to "All":
+    //  urgent    = needs action now (a changed paper, an expired date, a guard warning)
+    //  to check  = something about a paper to look at (not yet certain, one copy only)
+    //  reminders = dates coming up
+    final urgent = all.where((a) => a.group == 'urgent').toList();
+    final check = all.where((a) => a.toCheck).toList();
+    final reminders = all.where((a) => a.group == 'soon' && a.reminder).toList();
+    final info = all.where((a) => a.group == 'info').toList();
     final wide = Breakpoints.isWide(context);
 
-    Widget group(String key, String label, Color color) {
-      final items = shown.where((a) => a.group == key).toList();
-      if (items.isEmpty) return const SizedBox.shrink();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8, top: 4),
-            child: Text(label, style: AppText.smallBold.copyWith(color: color)),
-          ),
-          for (final a in items) ...[_AlertCard(a), const SizedBox(height: 8)],
-        ],
-      );
-    }
+    bool show(String f) => _filter == 'all' || _filter == f;
+
+    // Every card is its own child of the page list, so a long list is only
+    // built as it scrolls into view.
+    List<Widget> section(String label, Color color, List<AlertItem> items) => [
+      if (items.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(label, style: AppText.smallBold.copyWith(color: color)),
+        ),
+      for (final a in items) _AlertCard(a),
+    ];
 
     return PageScaffold(
       title: 'Alerts',
       back: false,
       bigTitle: true,
       maxWidth: wide ? 760 : 640,
+      gap: 8,
       children: [
         Wrap(
           spacing: 8,
@@ -64,20 +67,28 @@ class _AlertsScreenState extends State<AlertsScreen> {
               onTap: () => setState(() => _filter = 'all'),
             ),
             OptionPill(
-              'Urgent ${all.where((a) => a.group == 'urgent').length}',
+              'Urgent ${urgent.length}',
               selected: _filter == 'urgent',
               onTap: () => setState(() => _filter = 'urgent'),
             ),
             OptionPill(
-              'Reminders ${all.where((a) => a.group == 'soon').length}',
-              selected: _filter == 'soon',
-              onTap: () => setState(() => _filter = 'soon'),
+              'To check ${check.length}',
+              selected: _filter == 'check',
+              onTap: () => setState(() => _filter = 'check'),
+            ),
+            OptionPill(
+              'Reminders ${reminders.length}',
+              selected: _filter == 'reminder',
+              onTap: () => setState(() => _filter = 'reminder'),
             ),
           ],
         ),
-        group('urgent', 'URGENT: ACT TODAY', AppColors.bad),
-        group('soon', 'COMING UP', AppColors.warn),
-        group('info', 'FOR YOUR INFORMATION', AppColors.ink2),
+        if (all.isEmpty)
+          Text('No alerts. Everything you saved matches your originals.', style: AppText.sub),
+        if (show('urgent')) ...section('URGENT: ACT TODAY', AppColors.bad, urgent),
+        if (show('check')) ...section('NEEDS A CHECK', AppColors.warn, check),
+        if (show('reminder')) ...section('REMINDERS: DATES COMING UP', AppColors.ink2, reminders),
+        if (_filter == 'all') ...section('FOR YOUR INFORMATION', AppColors.ink2, info),
       ],
     );
   }
@@ -95,7 +106,7 @@ class _AlertCard extends StatelessWidget {
     return AppCard(
       borderColor: alert.group == 'urgent' ? AppColors.bad : null,
       onTap: () {
-        if (alert.group == 'urgent' && paper != null) {
+        if (alert.group == 'urgent' && !alert.reminder && paper != null && paper.hasChange) {
           context.go('/papers/${paper.id}/changed');
         } else if (paper != null) {
           context.go('/papers/${paper.id}');
@@ -114,7 +125,7 @@ class _AlertCard extends StatelessWidget {
               children: [
                 Text(alert.title, style: AppText.t3),
                 Text(alert.text, style: AppText.sub),
-                if (alert.group == 'urgent' && paper != null) ...[
+                if (alert.group == 'urgent' && !alert.reminder && paper != null) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,

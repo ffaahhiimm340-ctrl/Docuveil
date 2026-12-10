@@ -107,6 +107,7 @@ class Derived extends ChangeNotifier {
           title: '${docTitle(m.doc.doc.type)} file moved or deleted',
           text: 'It is no longer at ${m.path}. If you moved it, add it again from the new place.',
           paperId: m.doc.copyOf ?? m.doc.doc.id,
+          key: '${m.doc.copyOf ?? m.doc.doc.id}|missing|${m.path.toLowerCase()}',
         ),
       if (DecoyGuard.alarm.value != null)
         AlertItem(
@@ -122,9 +123,14 @@ class Derived extends ChangeNotifier {
     // papers switched off, a paper replaced) the alert would open the wrong
     // page, so it is shown without a link instead.
     final known = {for (final p in papers) p.id};
+    // The same issue can arrive twice (a file listed twice, a copy seen by
+    // two sources). Only alerts with the same key, meaning the same paper,
+    // kind and detail, are merged: two papers of one type stay separate.
+    final seen = <String>{};
     final linked = [
       for (final a in alerts)
-        a.paperId == null || known.contains(a.paperId) ? a : a.withoutPaper(),
+        if (a.key == null || seen.add(a.key!))
+          a.paperId == null || known.contains(a.paperId) ? a : a.withoutPaper(),
     ];
     return DerivedSnapshot._(sources, papers, renewals, linked);
   }

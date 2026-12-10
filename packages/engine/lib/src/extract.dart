@@ -33,17 +33,21 @@ Map<String, String> extractFields(DocType type, String text) {
       final dobAt = x.indexOf(_label(r'(year of birth\s*/\s*)?(dob|date of birth)'));
       put('dob', x.after(dobAt, _date));
       // The name is printed without a label, on the line above the birth date.
-      if (dobAt > 0) put('name', _nameOnly(lines[dobAt - 1]));
+      if (dobAt > 0) {
+        final n = _nameOnly(lines[dobAt - 1]);
+        if (looksLikeName(n)) put('name', n);
+      }
       put('gender', x.find(_gender));
       put('id_number', x.find(_aadhaarNo));
-      put('father_name', x.find(_relation));
+      final rel = x.find(_relation);
+      if (looksLikeName(rel)) put('father_name', rel);
     case DocType.pan:
       put('id_number', x.find(_panNo));
-      put('name', x.valueOf(_label(r'name'), exclude: _label(r"father'?s? ?name")));
+      put('name', x.valueOf(_label(r'name'), exclude: _label(r"father'?s? ?name"), person: true));
       put('father_name', x.valueOf(_label(r"father'?s? ?name")));
       put('dob', x.valueOf(_label(r'date of b[a-z]*'), pattern: _date));
     case DocType.marksheet:
-      put('name', x.valueOf(_label(r'(name of the student|student name|name)', glued: true)));
+      put('name', x.valueOf(_label(r'(name of the student|student name|name)', glued: true), person: true));
       put('seat_number', x.valueOf(_label(r'(seat no\.?|seat number|roll no\.?)', glued: true)));
       put('semester', _semester(x.valueOf(_label(r'semester', glued: true))));
       put('dob', x.valueOf(_label(r'date of b[a-z]*'), pattern: _date));
@@ -71,7 +75,7 @@ Map<String, String> extractFields(DocType type, String text) {
       put('nominee', x.valueOf(_label(r'nominee', glued: true)));
       if (lines.isNotEmpty) put('insurer', lines.first);
     case DocType.certificate:
-      put('name', x.valueOf(_label(r'(this is to certify that|name)')));
+      put('name', x.valueOf(_label(r'(this is to certify that|name)'), person: true));
       put('degree', x.valueOf(_label(r'(has been awarded the degree of|degree)'), exclude: _label(r'degree certificate')));
       put(
         'year',
@@ -180,6 +184,35 @@ String? _clean(String? v, RegExp? pattern) {
   return s;
 }
 
+/// What follows "Name" when the label is "Name of Assessee" and the like:
+/// these name the person, so the words are part of the label, not the value.
+final _personLabelTail = RegExp(
+  r'^of\s+(the\s+)?(assessee|student|candidate|card\s*holder|holder|insured|person|applicant|deductee)\b',
+  caseSensitive: false,
+);
+
+/// Words that belong to a form's labels and headings, never to a person's name.
+final _notNameWords = RegExp(
+  // Not "date" or "total": Date and Total... are real surnames and given names.
+  r'\b(assessee|assessment|challan|receipt|acknowledg\w*|income|tax|department|amount|'
+  r'permanent account|signature|nominee)\b',
+  caseSensitive: false,
+);
+
+/// Whether [v] could be a person's name. A value that holds a colon, label
+/// words, a lot of text or hardly any letters is a mis-read label or line,
+/// so it is left out (and the field then goes to review, not to "changed").
+/// Digits are allowed: OCR prints them for letters inside real names.
+bool looksLikeName(String? v) {
+  if (v == null) return false;
+  final t = v.trim();
+  if (t.length < 3 || t.length > 60) return false;
+  if (t.contains(':')) return false;
+  if (RegExp('[A-Za-z]').allMatches(t).length < 3) return false;
+  if (t.split(RegExp(r'\s+')).length > 6) return false;
+  return !_notNameWords.hasMatch(t);
+}
+
 /// A line that is only a name (letters, spaces, full stops). OCR may have
 /// run the words together, so one long word counts too.
 String? _nameOnly(String line) =>
@@ -217,15 +250,26 @@ class _Lines {
 
   /// Value printed after [label]: on the same line after the label and a
   /// separator, else on the next line.
-  String? valueOf(RegExp label, {RegExp? exclude, RegExp? pattern}) {
+  ///
+  /// With [person], the label is a person's name ("Name"): a longer label
+  /// that starts the same way ("Name of Assessee", "Name of Institution") is
+  /// handled instead of being read as the value. "Name of Assessee" is the
+  /// person, so its own label words are dropped; "Name of <anything else>"
+  /// is another field and is skipped. The value must also look like a name.
+  String? valueOf(RegExp label, {RegExp? exclude, RegExp? pattern, bool person = false}) {
+    final trim = RegExp('^[\\s:\\-.\u2013\u2014]*');
     for (var i = 0; i < lines.length; i++) {
       final end = _labelEnd(label, i);
       if (end == null) continue;
       if (exclude != null && _labelEnd(exclude, i) != null) continue;
-      final rest = lines[i]
-          .substring(end)
-          .replaceFirst(RegExp('^[\\s:\\-.\u2013\u2014]*'), '');
+      var rest = lines[i].substring(end).replaceFirst(trim, '');
+      if (person && RegExp(r'^of\b', caseSensitive: false).hasMatch(rest)) {
+        final own = _personLabelTail.firstMatch(rest);
+        if (own == null) continue; // "Name of Institution": not the person
+        rest = rest.substring(own.end).replaceFirst(trim, '');
+      }
       final v = rest.isNotEmpty ? rest : (i + 1 < lines.length ? lines[i + 1] : null);
+      if (person && !looksLikeName(v)) continue;
       final c = _clean(v, pattern);
       if (c != null) return c;
     }

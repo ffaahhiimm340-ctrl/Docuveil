@@ -296,6 +296,23 @@ class _WatchedPlacesScreenState extends State<WatchedPlacesScreen> with WidgetsB
             'Also check files already in these folders',
             onPressed: _busy ? null : _checkExisting,
           ),
+          // A long check shows how far it is, so the app does not look stuck.
+          ValueListenableBuilder<(int, int)?>(
+            valueListenable: AutoIntake.progress,
+            builder: (context, p, _) => p == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LinearProgressIndicator(value: p.$2 == 0 ? null : p.$1 / p.$2),
+                        const SizedBox(height: 4),
+                        Text('Checking files: ${p.$1} of ${p.$2}', style: AppText.small),
+                      ],
+                    ),
+                  ),
+          ),
         ],
         ValueListenableBuilder(
           valueListenable: AutoIntake.found,

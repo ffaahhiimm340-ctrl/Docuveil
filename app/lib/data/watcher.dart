@@ -43,6 +43,23 @@ class Watcher {
   static Timer? _debounce;
   static bool _running = false;
 
+  /// Size and times of each file when it last matched its saved hash. A file
+  /// that still has them is not read again on the quick checks; every
+  /// [fullEvery]th run (and the first for each file) reads and hashes all of
+  /// them, so an edit that kept size and times is still found.
+  static final _verified = <String, String>{};
+  static int _runs = 0;
+  static const fullEvery = 4;
+
+  static String? _statKey(File f) {
+    try {
+      final st = f.statSync();
+      return '${st.size}|${st.modified.microsecondsSinceEpoch}|${st.changed.microsecondsSinceEpoch}';
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool get supported =>
       !kIsWeb &&
       (const {
@@ -68,9 +85,10 @@ class Watcher {
   }
 
   /// Check every watched file once. Returns how many changed.
-  static Future<int> checkNow({OcrEngine? ocr}) async {
+  static Future<int> checkNow({OcrEngine? ocr, bool full = false}) async {
     if (_running || Vault.unreadable) return 0;
     _running = true;
+    final readAll = full || _runs++ % fullEvery == 0;
     final engine = ocr ?? OcrEngine.forPlatform();
     final gone = <MissingFile>[];
     var changed = 0, checked = 0;
@@ -82,10 +100,15 @@ class Watcher {
           continue;
         }
         checked++;
+        final stat = _statKey(file);
+        if (!readAll && stat != null && _verified[v.sourcePath!] == '${v.sha256}|$stat') continue;
         final bytes = await file.readAsBytes();
         // Hashing a big file would freeze the screen on this isolate.
         final sha = await Isolate.run(() => hash.sha256.convert(bytes).toString());
-        if (sha == v.sha256) continue;
+        if (sha == v.sha256) {
+          if (stat != null) _verified[v.sourcePath!] = '${v.sha256}|$stat';
+          continue;
+        }
         // Changed on disk: read it again and keep it as a copy of the
         // original, so it is compared field by field like any other copy.
         final originalId = v.copyOf ?? v.doc.id;

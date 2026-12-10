@@ -26,7 +26,11 @@ class PageScaffold extends StatelessWidget {
     this.maxWidth = 640,
     this.bigTitle = false,
     this.subtitle,
+    this.gap = 12,
   });
+
+  /// Space between the children.
+  final double gap;
 
   final String title;
   final String? subtitle;
@@ -71,7 +75,7 @@ class PageScaffold extends StatelessWidget {
                           wide: wide,
                         ),
                         const SizedBox(height: 14),
-                        ..._spaced(children),
+                        ..._spaced(children, gap: gap),
                       ];
                       return ListView.builder(
                         padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 12, pad, 16),

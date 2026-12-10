@@ -183,4 +183,34 @@ in the year 2023''');
     expect(f.containsKey('name'), isFalse);
     expect(f.containsKey('dob'), isFalse);
   });
+
+  test('"Name of Assessee" is a label, not part of the name', () {
+    // This used to give the name "of Assessee : ASHA ..." (the label's second
+    // half), which then showed up in alerts as a changed name.
+    final f = extractFields(DocType.pan, 'ABCPV1234F\nName of Assessee : ASHA RAJESH VERMA');
+    expect(f['name'], 'ASHA RAJESH VERMA');
+    final g = extractFields(DocType.pan, 'ABCPV1234F\nName of Assessee\nASHA RAJESH VERMA');
+    expect(g['name'], 'ASHA RAJESH VERMA');
+  });
+
+  test('"Name of <something else>" is another field and is not taken as the name', () {
+    final f = extractFields(
+      DocType.certificate,
+      'Name of Institution : FICTIONAL INSTITUTE OF TECHNOLOGY\nThis is to certify that\nAsha Rajesh Varma',
+    );
+    expect(f['name'], 'Asha Rajesh Varma');
+    final g = extractFields(DocType.pan, 'ABCPV1234F\nName of Bank : SAMPLE BANK');
+    expect(g.containsKey('name'), isFalse);
+  });
+
+  test('a value that cannot be a name is left out, so the field goes to review', () {
+    for (final v in ['of Assessee : ASHA', 'Amount Rs. 12,000', 'Challan No. 12345', '--', 'x']) {
+      expect(looksLikeName(v), isFalse, reason: v);
+    }
+    for (final v in ['ASHA RAJESH VERMA', 'Asha R. Verma', "D'Souza Mary", 'S0NIA KUMAR', 'Rahul Date']) {
+      expect(looksLikeName(v), isTrue, reason: v);
+    }
+    final f = extractFields(DocType.pan, 'ABCPV1234F\nName\nAmount paid : Rs. 12,000 on Challan 4455');
+    expect(f.containsKey('name'), isFalse);
+  });
 }

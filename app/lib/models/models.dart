@@ -91,6 +91,21 @@ class PaperCopy {
   final DateTime? addedAt;
 }
 
+/// One detail that differs between the original and the worst copy.
+///
+/// [certain] is true only for a value that was read on both copies and
+/// differs. A detail that could not be read on one copy, or that differs only
+/// by letters a scan often misreads, is not certain: it is shown as "needs a
+/// check", never as a confirmed change.
+class PaperChange {
+  const PaperChange(this.label, {this.was, this.now, required this.certain});
+
+  final String label;
+  final String? was;
+  final String? now;
+  final bool certain;
+}
+
 class Paper {
   const Paper({
     required this.id,
@@ -103,7 +118,20 @@ class Paper {
     this.brokenSegment = 2,
     this.sealWarnSegment,
     this.verdict,
+    this.changes = const [],
+    this.changedPlace,
+    this.changedPath,
+    this.originalPlace,
+    this.originalPath,
   });
+
+  /// What differs on the copy that looks worst, and where that copy and the
+  /// original are. Empty when every copy matches.
+  final List<PaperChange> changes;
+  final String? changedPlace;
+  final String? changedPath;
+  final String? originalPlace;
+  final String? originalPath;
 
   final String id;
   final String title;
@@ -129,6 +157,11 @@ class Paper {
 }
 
 /// An entry on the Alerts screen. [group] is `urgent`, `soon` or `info`.
+///
+/// [reminder] marks a date to remember (a renewal) as opposed to something
+/// wrong with a paper, so the screen can count the two separately.
+/// [key] names the issue (paper + kind + details): two alerts with the same
+/// key are the same issue and only one is shown.
 class AlertItem {
   const AlertItem({
     required this.group,
@@ -137,6 +170,8 @@ class AlertItem {
     required this.text,
     this.paperId,
     this.when,
+    this.reminder = false,
+    this.key,
   });
 
   final String group;
@@ -145,6 +180,11 @@ class AlertItem {
   final String text;
   final String? paperId;
   final String? when;
+  final bool reminder;
+  final String? key;
+
+  /// A paper-related alert that is neither urgent nor a reminder.
+  bool get toCheck => group == 'soon' && !reminder;
 
   AlertItem withoutPaper() => AlertItem(
     group: group,
@@ -152,6 +192,8 @@ class AlertItem {
     title: title,
     text: text,
     when: when,
+    reminder: reminder,
+    key: key,
   );
 }
 

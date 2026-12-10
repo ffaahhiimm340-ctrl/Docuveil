@@ -30,34 +30,37 @@ class _LocationsScreenState extends State<LocationsScreen> {
     final single = papers.where((p) => p.copies.length == 1).toList();
 
     final body = _byPlace
-        ? _ByPlace(papers: papers, wide: wide)
-        : Column(
-            children: [
-              for (final p in papers) ...[
+        ? [_ByPlace(papers: papers, wide: wide)]
+        : [
+              // One child per paper, so the page list builds them as needed.
+              for (final p in papers)
                 AppCard(
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
                   borderColor: p.hasChange ? AppColors.bad : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: Text(p.title, style: AppText.t2)),
-                          StatusChip(
-                            p.statusText,
-                            tone: p.status.tone,
-                            compact: true,
-                          ),
-                        ],
+                      // The title opens the paper's details; each copy row
+                      // below opens its file.
+                      InkWell(
+                        onTap: () => context.go('/papers/${p.id}'),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(p.title, style: AppText.t2)),
+                            StatusChip(
+                              p.statusText,
+                              tone: p.status.tone,
+                              compact: true,
+                            ),
+                            Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
+                          ],
+                        ),
                       ),
                       CopyLines(p.copies, compact: true),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-              ],
-            ],
-          );
+            ];
 
     return PageScaffold(
       title: 'Where my papers are',
@@ -114,7 +117,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
               ),
             ),
           ),
-        body,
+        ...body,
       ],
     );
   }
@@ -170,40 +173,10 @@ class _ByPlace extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            for (final e in entries) ...[
-              Divider(height: 1, color: AppColors.line),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: InkWell(
-                  onTap: () => context.go('/papers/${e.$1.id}'),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(e.$1.shortTitle, style: AppText.bodyBold),
-                            PathText(e.$2.path),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      StatusChip(
-                        e.$2.state == CopyState.original &&
-                                e.$1.copies.length == 1
-                            ? 'Only copy'
-                            : e.$2.state.label,
-                        tone: e.$1.copies.length == 1
-                            ? Tone.look
-                            : e.$2.state.tone,
-                        compact: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            _PagedEntries(
+              entries: entries,
+              rowBuilder: (e) => _CopyRow(paper: e.$1, copy: e.$2),
+            ),
           ],
         ),
       );
@@ -245,6 +218,116 @@ class _ByPlace extends StatelessWidget {
         for (var i = 0; i < cards.length; i++) ...[
           if (i > 0) const SizedBox(width: 16),
           Expanded(child: cards[i]),
+        ],
+      ],
+    );
+  }
+}
+
+/// One copy on the "By place" list. Tapping the row opens the file itself;
+/// the arrow opens the paper's details.
+class _CopyRow extends StatelessWidget {
+  const _CopyRow({required this.paper, required this.copy});
+
+  final Paper paper;
+  final PaperCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final canOpen = copy.sourcePath != null;
+    final only = copy.state == CopyState.original && paper.copies.length == 1;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: canOpen
+                  ? 'Open file: ${paper.shortTitle}, ${copy.path}'
+                  : '${paper.shortTitle}, no file to open',
+              child: InkWell(
+                onTap: () => openCopy(context, copy),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(paper.shortTitle, style: AppText.bodyBold),
+                            PathText(copy.path),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      StatusChip(
+                        only ? 'Only copy' : copy.state.label,
+                        tone: paper.copies.length == 1 ? Tone.look : copy.state.tone,
+                        compact: true,
+                      ),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: canOpen ? 'Open this file' : 'No file to open',
+                        child: Icon(
+                          Icons.open_in_new_rounded,
+                          size: 22,
+                          color: canOpen ? AppColors.brand : AppColors.line,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Details for ${paper.shortTitle}',
+            onPressed: () => context.go('/papers/${paper.id}'),
+            icon: Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A long list of copies in one place card: the first rows, then "Show more".
+/// This keeps a card with hundreds of files from building every row at once.
+class _PagedEntries extends StatefulWidget {
+  const _PagedEntries({required this.entries, required this.rowBuilder});
+
+  final List<(Paper, PaperCopy)> entries;
+  final Widget Function((Paper, PaperCopy)) rowBuilder;
+
+  @override
+  State<_PagedEntries> createState() => _PagedEntriesState();
+}
+
+class _PagedEntriesState extends State<_PagedEntries> {
+  static const _step = 15;
+  int _shown = _step;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = widget.entries;
+    final shown = entries.length < _shown ? entries.length : _shown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < shown; i++) ...[
+          Divider(height: 1, color: AppColors.line),
+          widget.rowBuilder(entries[i]),
+        ],
+        if (shown < entries.length) ...[
+          Divider(height: 1, color: AppColors.line),
+          TextButton(
+            onPressed: () => setState(() => _shown += _step),
+            child: Text('Show more (${entries.length - shown} left)'),
+          ),
         ],
       ],
     );

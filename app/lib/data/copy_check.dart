@@ -72,6 +72,7 @@ Paper checkPaper(PaperSource s) {
   final copies = <PaperCopy>[];
   ChangeReport? worst;
   String? worstPlace;
+  String? worstPath;
   for (final c in s.copies) {
     var state = CopyState.original;
     if (!identical(c, original)) {
@@ -80,6 +81,7 @@ Paper checkPaper(PaperSource s) {
       if (worst == null || r.verdict.index > worst.verdict.index) {
         worst = r;
         worstPlace = c.placeName;
+        worstPath = c.path;
       }
     }
     copies.add(
@@ -110,6 +112,17 @@ Paper checkPaper(PaperSource s) {
           : PaperField(label(k), original.doc.fields[k]!),
   ];
   final firstChanged = keys.indexWhere(changed.containsKey);
+  final changes = [
+    if (flagged)
+      for (final ch in worst.changes)
+        PaperChange(
+          label(ch.field),
+          was: ch.oldValue,
+          now: ch.newValue,
+          // Read on both copies and different, and not just OCR look-alikes.
+          certain: ch.kind == ChangeKind.modified && !ch.possibleOcr,
+        ),
+  ];
 
   if (!flagged) {
     return Paper(
@@ -138,6 +151,11 @@ Paper checkPaper(PaperSource s) {
     sealWarnSegment: tamper ? null : (firstChanged < 0 ? 0 : firstChanged % 6),
     fields: fields,
     copies: copies,
+    changes: changes,
+    changedPlace: worstPlace,
+    changedPath: worstPath,
+    originalPlace: original.placeName,
+    originalPath: original.path,
     verdict: tamper
         ? PaperVerdict(
             'This looks like tampering.',

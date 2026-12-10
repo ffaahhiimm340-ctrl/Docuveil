@@ -72,7 +72,28 @@ List<(DateItem, PaperSource, int)> renewalsFrom(
   return out;
 }
 
+/// The file name at the end of a path ("C:/x/Pan.pdf" gives "Pan.pdf").
+String fileLabel(String path) {
+  final parts = path.split(RegExp(r'[/\\]'));
+  final name = parts.isEmpty ? '' : parts.last.trim();
+  return name.isEmpty ? path : name;
+}
+
+String _quote(String? v) => v == null || v.isEmpty ? 'nothing' : '"$v"';
+
+/// "Pan.pdf on My computer" (or just the place when the copy has no file).
+String _where(String? path, String? place) {
+  final p = path == null || path.isEmpty ? null : fileLabel(path);
+  if (p == null) return place ?? 'another place';
+  return place == null ? p : '$p on $place';
+}
+
 /// Alerts worked out from the papers themselves.
+///
+/// An alert says which paper, which detail, what it was and what it is now,
+/// and where (file and place) when those are known. A detail that could not
+/// be read on one copy, or that differs only by letters a scan misreads, is
+/// worded as "needs a check", never as a confirmed change.
 List<AlertItem> alertsFrom(
   List<Paper> papers,
   List<(DateItem, PaperSource, int)> renewals,
@@ -83,38 +104,55 @@ List<AlertItem> alertsFrom(
     final flagged = bad.where(
       (c) => c.state == CopyState.changed || c.state == CopyState.review,
     );
-    if (p.status == PaperStatus.changed) {
+    if (flagged.isNotEmpty) {
       final copy = flagged.firstWhere(
         (c) => c.state == CopyState.changed,
         orElse: () => flagged.first,
       );
-      final original = p.copies.firstWhere(
-        (c) => c.state == CopyState.original,
-        orElse: () => p.copies.first,
-      );
-      final what = p.fields
-          .where((f) => f.isChanged)
-          .map((f) => '${f.label} went from ${f.was} to ${f.value}')
-          .join('; ');
-      urgent.add(
-        AlertItem(
-          group: 'urgent',
-          tone: Tone.bad,
-          title: '${p.shortTitle} changed on ${copy.placeName}',
-          text: '$what. Your copy on ${original.placeName} is the original.',
-          paperId: p.id,
-        ),
-      );
-    } else if (flagged.isNotEmpty) {
-      soon.add(
-        AlertItem(
-          group: 'soon',
-          tone: Tone.look,
-          title: '${p.shortTitle} reads differently on ${flagged.first.placeName}',
-          text: p.verdict?.text ?? 'Please compare it with your original.',
-          paperId: p.id,
-        ),
-      );
+      final sure = p.changes.where((c) => c.certain).toList();
+      final unsure = p.changes.where((c) => !c.certain).toList();
+      final copyAt = _where(p.changedPath ?? copy.path, p.changedPlace ?? copy.placeName);
+      final originalAt = _where(p.originalPath, p.originalPlace);
+      final names = (sure.isNotEmpty ? sure : unsure).map((c) => c.label).join(', ');
+
+      if (p.status == PaperStatus.changed && sure.isNotEmpty) {
+        final what = sure.map((c) => '${c.label} was ${_quote(c.was)}, now ${_quote(c.now)}').join('; ');
+        final also = unsure.isEmpty
+            ? ''
+            : ' Also needs a check: ${unsure.map((c) => c.label).join(', ')}.';
+        urgent.add(
+          AlertItem(
+            group: 'urgent',
+            tone: Tone.bad,
+            title: '${p.shortTitle}: $names changed',
+            text: 'In $copyAt: $what. Your original is $originalAt.$also',
+            paperId: p.id,
+            key: '${p.id}|changed|${sure.map((c) => c.label).toList()..sort()}',
+          ),
+        );
+      } else {
+        final what = unsure.isEmpty
+            ? (p.verdict?.text ?? 'Please compare it with your original.')
+            : unsure.map((c) {
+                if (c.now == null || c.now!.isEmpty) {
+                  return '${c.label} could not be read on the copy (your original has ${_quote(c.was)})';
+                }
+                if (c.was == null || c.was!.isEmpty) {
+                  return '${c.label} could not be read on your original (the copy has ${_quote(c.now)})';
+                }
+                return '${c.label} reads ${_quote(c.now)} on the copy but ${_quote(c.was)} on your original';
+              }).join('; ');
+        soon.add(
+          AlertItem(
+            group: 'soon',
+            tone: Tone.look,
+            title: '${p.shortTitle}: $names needs a check',
+            text: 'In $copyAt: $what. This may only be a scan or photo misreading, so look at it before deciding. Your original is $originalAt.',
+            paperId: p.id,
+            key: '${p.id}|review|${unsure.map((c) => c.label).toList()..sort()}',
+          ),
+        );
+      }
     }
     if (p.copies.length == 1) {
       soon.add(
@@ -122,21 +160,26 @@ List<AlertItem> alertsFrom(
           group: 'soon',
           tone: Tone.look,
           title: '${p.shortTitle} has only one copy',
-          text: 'It is only on ${p.copies.single.placeName}. Add a backup.',
+          text: 'It is only on ${_where(p.copies.single.path, p.copies.single.placeName)}. Add a backup.',
           paperId: p.id,
+          key: '${p.id}|single',
         ),
       );
     }
   }
   for (final (d, s, days) in renewals) {
     if (days > reminderWindowDays) continue;
+    final expired = days < 0;
     soon.add(
       AlertItem(
-        group: days < 0 ? 'urgent' : 'soon',
+        // An expired paper is urgent; an upcoming date is a reminder.
+        group: expired ? 'urgent' : 'soon',
         tone: d.tone,
-        title: d.title,
+        title: expired ? d.title.replaceFirst(' renews', ' has expired') : d.title,
         text: '${d.when}: ${d.day} ${d.month}.',
         paperId: s.id,
+        reminder: true,
+        key: '${s.id}|renewal',
       ),
     );
   }
@@ -167,6 +210,7 @@ List<AlertItem> syncAlerts(
       // Urgent alerts open "what changed"; this one cannot say which copy is
       // right, so it opens the paper only when it is not urgent.
       paperId: a.urgency == Urgency.immediate ? null : paperIds[a.docTag],
+      key: '${a.docTag}|sync|${a.changedFields.toList()..sort()}',
     ),
 ];
 
