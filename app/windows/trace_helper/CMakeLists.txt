@@ -1,0 +1,9 @@
+# docuveil_trace.exe: the admin helper behind "Folder activity" (see main.cpp).
+cmake_minimum_required(VERSION 3.14)
+project(docuveil_trace LANGUAGES CXX)
+
+add_executable(docuveil_trace "main.cpp")
+target_compile_features(docuveil_trace PRIVATE cxx_std_17)
+target_compile_definitions(docuveil_trace PRIVATE UNICODE _UNICODE NOMINMAX)
+target_compile_options(docuveil_trace PRIVATE /W3 /EHsc)
+target_link_libraries(docuveil_trace PRIVATE tdh advapi32)

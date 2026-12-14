@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'auto_intake.dart';
+import 'folder_activity.dart';
 import 'pin_lock.dart';
 import 'reminders.dart';
 import 'sync_service.dart';
@@ -115,6 +116,7 @@ class AndroidBackground {
       }
 
       await _step('new files', () async {
+        await FolderActivity.load();
         await AutoIntake.load();
         if (AutoIntake.enabled && StorageAccess.granted) await AutoIntake.scanNow();
       });

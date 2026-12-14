@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'audit_rows.dart' show docTitle;
+import 'folder_activity.dart';
 import 'folder_events.dart';
 import 'intake.dart';
 import 'ocr_service.dart';
@@ -142,8 +143,25 @@ class AutoIntake {
     if (testFolders != null) return testFolders!;
     if (defaultTargetPlatform == TargetPlatform.android) {
       if (!StorageAccess.granted) return const [];
+      // Harmful files don't only come through Download: also the folders
+      // chat apps save received files to (readable with All files access;
+      // Android/data stays closed to every app).
+      const root = '/storage/emulated/0';
       return [
-        for (final d in ['/storage/emulated/0/Download', '/storage/emulated/0/Documents'])
+        for (final d in [
+          '$root/Download',
+          '$root/Documents',
+          '$root/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents',
+          '$root/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images',
+          '$root/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Documents',
+          '$root/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images',
+          '$root/Android/media/org.telegram.messenger/Telegram/Telegram Documents',
+          '$root/Android/media/org.telegram.messenger/Telegram/Telegram Images',
+          '$root/Telegram/Telegram Documents',
+          '$root/Telegram/Telegram Images',
+          '$root/Pictures',
+          '$root/DCIM/Camera',
+        ])
           if (Directory(d).existsSync()) Directory(d),
       ];
     }
@@ -153,6 +171,29 @@ class AutoIntake {
     for (final name in ['Downloads', 'Documents', 'Desktop', 'OneDrive/Documents', 'OneDrive/Desktop']) {
       final d = Directory(p.join(home, name));
       if (d.existsSync()) out.add(d);
+    }
+    return out;
+  }
+
+  /// [root] and the folders inside it (not hidden ones like WhatsApp's
+  /// .Statuses), at most [maxDepth] levels down and [maxFolders] in all.
+  static List<Directory> subfolders(Directory root, {int maxDepth = 3, int maxFolders = 60}) {
+    final out = <Directory>[root];
+    var level = [root];
+    for (var depth = 0; depth < maxDepth && out.length < maxFolders; depth++) {
+      final next = <Directory>[];
+      for (final d in level) {
+        try {
+          for (final e in d.listSync(followLinks: false).whereType<Directory>()) {
+            if (p.basename(e.path).startsWith('.')) continue;
+            next.add(e);
+            if (out.length + next.length >= maxFolders) break;
+          }
+        } catch (_) {}
+        if (out.length + next.length >= maxFolders) break;
+      }
+      out.addAll(next);
+      level = next;
     }
     return out;
   }
@@ -214,7 +255,7 @@ class AutoIntake {
     }
     unawaited(scanNow());
     _timer = Timer.periodic(interval, (_) => scanNow());
-    for (final dir in folders()) {
+    for (final dir in [for (final f in folders()) ...subfolders(f)]) {
       _subs.add(
         FolderEvents.of(dir).listen((e) {
           if (e.type == FileSystemEvent.delete) return;
@@ -251,7 +292,7 @@ class AutoIntake {
     try {
       // List first, so the progress bar knows how many files there are.
       final todo = <File>[];
-      for (final dir in folders()) {
+      for (final dir in [for (final f in folders()) ...subfolders(f)]) {
         try {
           todo.addAll(dir.listSync().whereType<File>().where((f) => wanted(f.path)));
         } catch (_) {
@@ -326,6 +367,8 @@ class AutoIntake {
     // Same size and times as when it was last read and handled: nothing new.
     final statKey = '${stat.size}|${stat.modified.microsecondsSinceEpoch}|${stat.changed.microsecondsSinceEpoch}';
     if (_seen.containsKey(key) && _statSeen[key] == statKey) return null;
+    // Folder activity (Android): files that arrived, also while the app was closed.
+    unawaited(FolderActivity.recordFound(path, arrived));
     final Uint8List bytes;
     try {
       bytes = await file.readAsBytes();
