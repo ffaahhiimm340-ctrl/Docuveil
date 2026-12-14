@@ -6,8 +6,11 @@
          fine for this research build. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage"/>
+    <!-- A plugin asks for this with another limit; ours wins (newer Android
+         uses All files access above instead). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29"/>
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Folder activity: which app was on screen when a file changed. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
