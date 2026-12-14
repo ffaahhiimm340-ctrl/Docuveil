@@ -7,7 +7,10 @@ import 'screens/audit_screen.dart';
 import 'screens/changed_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/check_file_screen.dart';
+import 'data/library.dart';
+import 'screens/failsafe_screen.dart';
 import 'screens/folder_activity_screen.dart';
+import 'screens/library_screen.dart';
 import 'screens/devices_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/locations_screen.dart';
@@ -66,6 +69,15 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/locations', builder: (_, _) => const LocationsScreen()),
         GoRoute(path: '/devices', builder: (_, _) => const DevicesScreen()),
         GoRoute(path: '/activity', builder: (_, _) => const FolderActivityScreen()),
+        GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),
+        GoRoute(
+          path: '/library/folder',
+          builder: (_, state) {
+            final cat = LibCat.byId(state.extra as String?);
+            return cat == null ? const LibraryScreen() : LibraryFolderScreen(cat: cat);
+          },
+        ),
+        GoRoute(path: '/settings/failsafe', builder: (_, _) => const FailsafeScreen()),
         GoRoute(
           path: '/activity/folder',
           builder: (_, state) => state.extra is String

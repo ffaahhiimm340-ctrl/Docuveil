@@ -130,6 +130,12 @@ class _SideNav extends StatelessWidget {
             on: _on('/locations'),
           ),
           _SideLink(
+            label: 'Sorted documents',
+            icon: Icons.folder_copy_outlined,
+            route: '/library',
+            on: _on('/library'),
+          ),
+          _SideLink(
             label: 'Folder activity',
             icon: Icons.query_stats_rounded,
             route: '/activity',

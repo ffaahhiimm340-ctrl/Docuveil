@@ -10,6 +10,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'data/android_background.dart';
 import 'data/auto_intake.dart';
 import 'data/folder_activity.dart';
+import 'data/library.dart';
+import 'data/lockdown.dart';
 import 'data/desktop_background.dart';
 import 'data/audit_rows.dart' show loadDoneSteps;
 import 'data/derived_state.dart';
@@ -123,6 +125,46 @@ Future<void> _openVault() async {
     await AutoIntake.load();
     unawaited(AutoIntake.start());
   });
+  await step('sorted documents', () async {
+    await Library.load();
+    Library.start();
+  });
+  await step('failsafe', () async {
+    await Lockdown.load();
+    Lockdown.pauseAll = _pauseAll;
+    Lockdown.resumeAll = _resumeAll;
+    Lockdown.showLock = () => appRouter.go('/unlock');
+    Lockdown.start();
+    await AppState.loadScreenProtection();
+    await Lockdown.setScreenProtection(AppState.screenProtection);
+  });
+}
+
+/// Failsafe: stop everything that reads or sends the owner's papers, then
+/// close the vault (its key and the decrypted papers leave memory).
+Future<void> _pauseAll() async {
+  Library.stop();
+  AutoIntake.stop();
+  Watcher.stop();
+  FolderActivity.stop();
+  SyncService.instance.stopAuto();
+  Library.items.value = const [];
+  FolderActivity.events.value = const [];
+  await Vault.seal();
+}
+
+/// The owner's PIN was entered after a lockdown: open the vault and start
+/// everything again.
+Future<void> _resumeAll() async {
+  await _openStore();
+  await Library.load();
+  await FolderActivity.load();
+  await AutoIntake.load();
+  unawaited(Watcher.start());
+  SyncService.instance.startAuto(() => Vault.originals);
+  unawaited(FolderActivity.start());
+  unawaited(AutoIntake.start());
+  Library.start();
 }
 
 class DocuveilApp extends StatefulWidget {

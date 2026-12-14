@@ -27,4 +27,18 @@ class AppState {
     themeMode.value = mode;
     await Vault.saveMeta('theme_mode', mode.name);
   }
+
+  /// Android: other apps cannot record or capture Docuveil's screen. On by
+  /// default (the failsafe); the owner can switch it off to take screenshots.
+  static bool screenProtection = true;
+
+  static Future<void> loadScreenProtection() async {
+    final v = await Vault.readMeta('screen_protection');
+    screenProtection = v is bool ? v : true;
+  }
+
+  static Future<void> setScreenProtection(bool on) async {
+    screenProtection = on;
+    await Vault.saveMeta('screen_protection', on);
+  }
 }
