@@ -109,6 +109,25 @@ class _LibraryScreenState extends State<LibraryScreen> with _LibLive {
             ),
           ),
         AppCard(
+          onTap: () => context.go('/papers'),
+          child: Row(
+            children: [
+              const IconTile(Icons.description_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('My saved papers', style: AppText.t3),
+                    Text('The papers you added to Docuveil, checked and compared.', style: AppText.small),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: AppColors.ink2),
+            ],
+          ),
+        ),
+        AppCard(
           child: prog != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

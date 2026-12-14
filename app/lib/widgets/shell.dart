@@ -17,7 +17,7 @@ class AppShell extends StatelessWidget {
   final String location;
   final Widget child;
 
-  static const _tabRoots = {'/', '/papers', '/alerts', '/audit'};
+  static const _tabRoots = {'/', '/library', '/papers', '/alerts', '/audit'};
 
   /// Where the system Back button goes: one level up (`/papers/x/changed`
   /// to `/papers/x`, `/alerts` to Home). Only Home leaves the app.
@@ -105,6 +105,12 @@ class _SideNav extends StatelessWidget {
             on: _on('/'),
           ),
           _SideLink(
+            label: 'Sorted documents',
+            icon: Icons.folder_copy_outlined,
+            route: '/library',
+            on: _on('/library'),
+          ),
+          _SideLink(
             label: 'My papers',
             icon: Icons.description_outlined,
             route: '/papers',
@@ -128,12 +134,6 @@ class _SideNav extends StatelessWidget {
             icon: Icons.folder_outlined,
             route: '/locations',
             on: _on('/locations'),
-          ),
-          _SideLink(
-            label: 'Sorted documents',
-            icon: Icons.folder_copy_outlined,
-            route: '/library',
-            on: _on('/library'),
           ),
           _SideLink(
             label: 'Folder activity',
@@ -376,7 +376,7 @@ class _BottomNav extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 item('Home', Icons.home_outlined, '/'),
-                item('Papers', Icons.description_outlined, '/papers'),
+                item('Sorted', Icons.folder_copy_outlined, '/library'),
                 Expanded(
                   child: Semantics(
                     button: true,
