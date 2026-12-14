@@ -207,6 +207,11 @@ class FolderActivity {
       await _startHelper();
       _timer = Timer.periodic(const Duration(seconds: 3), (_) => collect());
     } else {
+      if (!await StorageAccess.check()) {
+        problem.value = 'Docuveil cannot see your folders: allow "All files access" for it in the phone settings, then reopen Docuveil.';
+        return;
+      }
+      problem.value = null;
       _watchAndroid();
       _timer = Timer.periodic(const Duration(seconds: 30), (_) => _saveLog());
     }
@@ -232,6 +237,12 @@ class FolderActivity {
         if (err != null) return err;
       }
     } else {
+      // Without All files access Android hides the folders' files, so
+      // nothing could be recorded. One settings page at a time.
+      if (!await StorageAccess.check()) {
+        await StorageAccess.request();
+        return 'Allow "All files access" for Docuveil, come back, and tap Switch on again.';
+      }
       final ok = await hasUsageAccess();
       if (!ok) await requestUsageAccess();
     }
