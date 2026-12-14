@@ -130,6 +130,12 @@ class _SideNav extends StatelessWidget {
             on: _on('/locations'),
           ),
           _SideLink(
+            label: 'Folder activity',
+            icon: Icons.query_stats_rounded,
+            route: '/activity',
+            on: _on('/activity'),
+          ),
+          _SideLink(
             label: 'Devices and sync',
             icon: Icons.devices_rounded,
             route: '/devices',

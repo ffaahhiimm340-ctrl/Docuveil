@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'data/android_background.dart';
 import 'data/auto_intake.dart';
+import 'data/folder_activity.dart';
 import 'data/desktop_background.dart';
 import 'data/audit_rows.dart' show loadDoneSteps;
 import 'data/derived_state.dart';
@@ -114,6 +115,10 @@ Future<void> _openVault() async {
   SyncService.instance.startAuto(() => Vault.originals);
   await step('tray', DesktopBackground.start);
   await step('background job', AndroidBackground.start);
+  await step('folder activity', () async {
+    await FolderActivity.load();
+    unawaited(FolderActivity.start());
+  });
   await step('automatic checks', () async {
     await AutoIntake.load();
     unawaited(AutoIntake.start());

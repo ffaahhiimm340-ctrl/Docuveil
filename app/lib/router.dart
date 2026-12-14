@@ -7,6 +7,7 @@ import 'screens/audit_screen.dart';
 import 'screens/changed_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/check_file_screen.dart';
+import 'screens/folder_activity_screen.dart';
 import 'screens/devices_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/locations_screen.dart';
@@ -64,6 +65,13 @@ final GoRouter appRouter = GoRouter(
         GoRoute(path: '/alerts', builder: (_, _) => const AlertsScreen()),
         GoRoute(path: '/locations', builder: (_, _) => const LocationsScreen()),
         GoRoute(path: '/devices', builder: (_, _) => const DevicesScreen()),
+        GoRoute(path: '/activity', builder: (_, _) => const FolderActivityScreen()),
+        GoRoute(
+          path: '/activity/folder',
+          builder: (_, state) => state.extra is String
+              ? FolderDetailScreen(folder: state.extra as String)
+              : const FolderActivityScreen(),
+        ),
         GoRoute(path: '/settings/backup', builder: (_, _) => const BackupScreen()),
         GoRoute(path: '/devices/pair', builder: (_, _) => const PairScreen()),
         GoRoute(path: '/devices/scan', builder: (_, _) => const ScanCodeScreen()),

@@ -122,6 +122,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '/settings/backup',
               sub: 'An encrypted file and a recovery code',
             ),
+            link(
+              Icons.query_stats_rounded,
+              'Folder activity',
+              '/activity',
+              sub: 'Which apps use your folders, when and for how long',
+            ),
             link(Icons.event_outlined, 'Renewals and dates', '/renewals'),
             link(Icons.help_outline_rounded, 'Help and privacy', '/help'),
           ],
