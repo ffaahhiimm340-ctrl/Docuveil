@@ -6,9 +6,12 @@
 // through a scheduled task with "highest privileges".
 //
 // Usage: docuveil_trace.exe "<folder>"
-//   <folder>\trace-config.txt   line 1: Docuveil's process id (we stop when it
-//                               ends); other lines: folders to watch.
-//   <folder>\trace-stop         if present, stop.
+//   <folder>\trace-config.txt   line 1: Docuveil's process id; other lines:
+//                               folders to watch.
+//   <folder>\trace-stop         if present, stop (Folder activity switched off).
+//
+// It keeps recording while Docuveil is closed (and starts at sign-in, from the
+// scheduled task); Docuveil reads what was saved the next time it opens.
 //   <folder>\events\*.jsonl     what we write: one JSON object per line.
 //   <folder>\open-now.json      files open right now.
 //
@@ -260,12 +263,28 @@ static void WriteFileAtomic(const std::wstring& path, const std::string& text) {
   MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
-static void Flush() {
+// Event files waiting for Docuveil; past this many, new activity is dropped
+// rather than filling the disk while Docuveil stays closed.
+static const int kMaxWaitingFiles = 5000;
+
+static int WaitingFiles() {
+  int n = 0;
+  WIN32_FIND_DATAW fd;
+  HANDLE h = FindFirstFileW((g_dir + L"\\events\\*.jsonl").c_str(), &fd);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  do n++; while (FindNextFileW(h, &fd));
+  FindClose(h);
+  return n;
+}
+
+// [events]: also write the waiting activity to an events file (every 2 s
+// while Docuveil runs, every minute while it is closed).
+static void Flush(bool events = true) {
   std::vector<std::string> lines;
   std::string openNow = "[";
   {
     std::lock_guard<std::mutex> lock(g_lock);
-    lines.swap(g_lines);
+    if (events) lines.swap(g_lines);
     bool first = true;
     for (const auto& [fo, f] : g_open) {
       if (!first) openNow += ",";
@@ -276,7 +295,7 @@ static void Flush() {
   }
   openNow += "]";
   WriteFileAtomic(g_dir + L"\\open-now.json", openNow);
-  if (lines.empty()) return;
+  if (lines.empty() || WaitingFiles() >= kMaxWaitingFiles) return;
   std::string text;
   for (const auto& l : lines) text += l + "\n";
   CreateDirectoryW((g_dir + L"\\events").c_str(), nullptr);
@@ -300,7 +319,9 @@ int wmain(int argc, wchar_t** argv) {
   while (!g_dir.empty() && (g_dir.back() == L'\\' || g_dir.back() == L'"')) g_dir.pop_back();
   HANDLE single = CreateMutexW(nullptr, TRUE, L"Global\\DocuveilFileActivity");
   if (single && GetLastError() == ERROR_ALREADY_EXISTS) return 0;  // already running
-  DeleteFileW((g_dir + L"\\trace-stop").c_str());
+  // Switched off: stay off, also when started at sign-in. Docuveil removes
+  // this file when Folder activity is switched on again.
+  if (GetFileAttributesW((g_dir + L"\\trace-stop").c_str()) != INVALID_FILE_ATTRIBUTES) return 0;
 
   DWORD parent = LoadConfig();
   if (!parent) {
@@ -348,16 +369,21 @@ int wmain(int argc, wchar_t** argv) {
   DeleteFileW((g_dir + L"\\trace-error.txt").c_str());
   std::thread reader([&] { ProcessTrace(&consumer, 1, nullptr, nullptr); });
 
-  // Every 2 s: write what we saw; stop when Docuveil ends or asks us to.
+  // Every 2 s: write what we saw (every minute while Docuveil is closed).
+  // Stop only when Folder activity is switched off.
+  ULONGLONG lastEvents = 0;
   while (!g_stop) {
     Sleep(2000);
-    Flush();
     DWORD pid = LoadConfig();
     if (pid) parent = pid;
     HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, parent);
     bool alive = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
     if (p) CloseHandle(p);
-    if (!alive || GetFileAttributesW((g_dir + L"\\trace-stop").c_str()) != INVALID_FILE_ATTRIBUTES) g_stop = true;
+    ULONGLONG now = GetTickCount64();
+    bool events = alive || now - lastEvents >= 60000;
+    if (events) lastEvents = now;
+    Flush(events);
+    if (GetFileAttributesW((g_dir + L"\\trace-stop").c_str()) != INVALID_FILE_ATTRIBUTES) g_stop = true;
   }
   StopSession();
   CloseTrace(consumer);

@@ -53,6 +53,7 @@ mixin _Live<T extends StatefulWidget> on State<T> {
     FolderActivity.openNow.addListener(_changed);
     FolderActivity.enabled.addListener(_changed);
     FolderActivity.problem.addListener(_changed);
+    FolderActivity.needsSetup.addListener(_changed);
     _tick = Timer.periodic(const Duration(seconds: 5), (_) => _changed());
     if (_android) FolderActivity.attribute();
   }
@@ -68,6 +69,7 @@ mixin _Live<T extends StatefulWidget> on State<T> {
     FolderActivity.openNow.removeListener(_changed);
     FolderActivity.enabled.removeListener(_changed);
     FolderActivity.problem.removeListener(_changed);
+    FolderActivity.needsSetup.removeListener(_changed);
     super.dispose();
   }
 }
@@ -92,6 +94,19 @@ class _FolderActivityScreenState extends State<FolderActivityScreen> with _Live 
       _error = null;
     });
     final err = await FolderActivity.enable();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = err;
+    });
+  }
+
+  Future<void> _finishSetup() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await FolderActivity.finishSetup();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -148,7 +163,7 @@ class _FolderActivityScreenState extends State<FolderActivityScreen> with _Live 
                 Text(
                   _android
                       ? 'Docuveil notes every file added, changed or deleted in Download, Documents, WhatsApp, Telegram, Pictures and the camera folder, and which app was on screen at that moment. Android does not let any app see exactly which app opened a file, so the app is shown as "likely".'
-                      : 'Docuveil records which programs open, change, rename or delete files in your Downloads, Documents, Desktop and the folders your papers are in, when, and for how long. It reads Windows\' own activity log, which needs administrator permission once.',
+                      : 'Docuveil records which programs open, change, rename or delete files in your Downloads, Documents, Desktop and the folders your papers are in, when, and for how long. It reads Windows\' own activity log, which needs administrator permission once. It keeps recording while Docuveil is closed and after you restart, until you switch it off here.',
                   style: AppText.body,
                 ),
                 const SizedBox(height: 6),
@@ -161,6 +176,28 @@ class _FolderActivityScreenState extends State<FolderActivityScreen> with _Live 
                 AppButton.primary(
                   _busy ? 'Waiting for permission...' : 'Switch on',
                   onPressed: _busy ? null : _switchOn,
+                ),
+              ],
+            ),
+          ),
+        if (on && FolderActivity.needsSetup.value)
+          InfoBanner(
+            tone: Tone.look,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Finish setup so recording also continues after you quit Docuveil and restart the computer. Windows will ask for administrator permission once.',
+                  style: AppText.body,
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(_error!, style: AppText.smallBold.copyWith(color: AppColors.bad)),
+                ],
+                const SizedBox(height: 8),
+                AppButton.primary(
+                  _busy ? 'Waiting for permission...' : 'Finish setup',
+                  onPressed: _busy ? null : _finishSetup,
                 ),
               ],
             ),

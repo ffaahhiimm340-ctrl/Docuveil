@@ -130,6 +130,10 @@ class FolderActivity {
   /// A problem the owner should see (helper not running, access missing).
   static final problem = ValueNotifier<String?>(null);
 
+  /// Windows: the helper is not (fully) set up yet, so it would not start
+  /// after a restart; the screen offers "Finish setup" (one admin prompt).
+  static final needsSetup = ValueNotifier<bool>(false);
+
   static Timer? _timer;
   static final _subs = <StreamSubscription<FileSystemEvent>>[];
   static final Map<String, DateTime> _recent = {};
@@ -220,9 +224,10 @@ class FolderActivity {
   /// Switch on. On Windows this asks once for administrator rights.
   static Future<String?> enable() async {
     if (_windows) {
-      // Set up once; later switch-ons need no admin prompt.
-      final exists = await Process.run('schtasks', ['/Query', '/TN', _task]);
-      if (exists.exitCode != 0) {
+      // Set up once; later switch-ons need no admin prompt. A task from
+      // before it also started at sign-in is set up again.
+      final setUp = await _taskSetUp();
+      if (!setUp) {
         final err = await _installTask();
         if (err != null) return err;
       }
@@ -277,12 +282,17 @@ class FolderActivity {
     final script = File(p.join(dir.path, 'install-task.ps1'));
     await script.writeAsString('''
 \$ErrorActionPreference = 'Stop'
+\$log = ${_ps(p.join(dir.path, 'install-log.txt'))}
+trap { "failed: \$_" | Out-File -Encoding utf8 -Append \$log; exit 1 }
+"started \$(Get-Date)" | Out-File -Encoding utf8 \$log
 \$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 \$a = New-ScheduledTaskAction -Execute ${_ps(_helperExe)} -Argument ${_ps('"${dir.path}"')}
 \$p = New-ScheduledTaskPrincipal -UserId \$user -LogonType Interactive -RunLevel Highest
 \$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName ${_ps(_task)} -Action \$a -Principal \$p -Settings \$s -Force | Out-Null
+\$t = New-ScheduledTaskTrigger -AtLogOn -User \$user
+Register-ScheduledTask -TaskName ${_ps(_task)} -Action \$a -Principal \$p -Settings \$s -Trigger \$t -Force | Out-Null
 Start-ScheduledTask -TaskName ${_ps(_task)}
+"registered" | Out-File -Encoding utf8 -Append \$log
 ''');
     final r = await Process.run('powershell', [
       '-NoProfile',
@@ -292,6 +302,8 @@ Start-ScheduledTask -TaskName ${_ps(_task)}
     ]);
     try {
       script.deleteSync();
+      File(p.join(dir.path, 'install-log.txt'))
+          .writeAsStringSync('app: exit ${r.exitCode} ${r.stderr}\n', mode: FileMode.append);
     } catch (_) {}
     if (r.exitCode == 1223) return 'Administrator permission was not given.';
     if (r.exitCode != 0) return 'Could not set up the activity helper (${r.exitCode}).';
@@ -308,6 +320,7 @@ Start-ScheduledTask -TaskName ${_ps(_task)}
       final stop = File(p.join(dir.path, 'trace-stop'));
       if (stop.existsSync()) stop.deleteSync();
       await _writeConfig(dir);
+      needsSetup.value = !await _taskSetUp();
       final r = await Process.run('schtasks', ['/Run', '/TN', _task]);
       problem.value = r.exitCode == 0
           ? null
@@ -315,6 +328,24 @@ Start-ScheduledTask -TaskName ${_ps(_task)}
     } catch (e) {
       problem.value = 'Could not start the activity helper.';
     }
+  }
+
+  /// The scheduled task exists and starts the helper at sign-in.
+  static Future<bool> _taskSetUp() async {
+    try {
+      final q = await Process.run('schtasks', ['/Query', '/TN', _task, '/XML']);
+      return q.exitCode == 0 && '${q.stdout}'.contains('LogonTrigger');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Sets the helper up again (one admin prompt) and restarts it.
+  static Future<String?> finishSetup() async {
+    final err = await _installTask();
+    if (err != null) return err;
+    needsSetup.value = !await _taskSetUp();
+    return needsSetup.value ? 'The setup did not finish. Try again.' : null;
   }
 
   /// Reads what the helper wrote since last time (Windows).
