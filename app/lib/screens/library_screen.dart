@@ -159,7 +159,7 @@ class _LibraryScreenState extends State<LibraryScreen> with _LibLive {
                         ],
                       ),
                     ),
-                    AppButton.secondary('Look now', onPressed: () => unawaited(Library.scan())),
+                    AppButton.secondary('Look now', fit: true, onPressed: () => unawaited(Library.scan())),
                   ],
                 ),
         ),

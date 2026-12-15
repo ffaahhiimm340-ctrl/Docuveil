@@ -292,22 +292,18 @@ class Library {
     _running = true;
     var looked = 0;
     try {
-      final files = candidates();
+      // Listing thousands of photos must not block the screen (Android
+      // closes an app that stops responding), so it runs on another isolate.
+      final rootPaths = [for (final r in roots()) r.path];
+      final files = await Isolate.run(() => _walk(rootPaths));
       final byPath = {for (final i in items.value) i.path: i};
       final seen = <String>{};
-      final todo = <(File, FileStat)>[];
-      for (final f in files) {
-        seen.add(f.path);
-        FileStat st;
-        try {
-          st = f.statSync();
-        } catch (_) {
-          continue;
-        }
-        if (st.size < 2000 || st.size > maxBytes) continue;
-        final old = byPath[f.path];
-        if (old != null && old.size == st.size && old.modified == st.modified.millisecondsSinceEpoch) continue;
-        todo.add((f, st));
+      final todo = <(File, _Stat)>[];
+      for (final (path, size, modified) in files) {
+        seen.add(path);
+        final old = byPath[path];
+        if (old != null && old.size == size && old.modified == modified) continue;
+        todo.add((File(path), _Stat(size, modified)));
       }
       // Gone files leave the list (only under roots we could read).
       final before = items.value.length;
@@ -358,16 +354,16 @@ class Library {
   static bool get running => _running;
 
   /// What [file] is. Null for a picture with no text and no QR code.
-  static Future<LibItem?> _look(File file, FileStat st, LibItem? old) async {
+  static Future<LibItem?> _look(File file, _Stat st, LibItem? old) async {
     final bytes = await file.readAsBytes();
     final ext = p.extension(file.path).toLowerCase().replaceFirst('.', '');
-    final sha = hash.sha256.convert(bytes).toString();
+    final sha = await Isolate.run(() => hash.sha256.convert(bytes).toString());
     final t = await Intake.readText(ext, bytes, OcrEngine.forPlatform(), maxPages: 4);
     final text = t.text;
     final item = LibItem(
       path: file.path,
       size: st.size,
-      modified: st.modified.millisecondsSinceEpoch,
+      modified: st.modified,
       cat: LibCat.other,
       sha: sha,
     );
@@ -611,4 +607,52 @@ Future<Uint8List?> _firstPagePng(Uint8List bytes) async {
   } finally {
     await doc.dispose();
   }
+}
+
+
+class _Stat {
+  const _Stat(this.size, this.modified);
+  final int size;
+  final int modified;
+}
+
+const _skip = {
+  'node_modules', 'appdata', r'$recycle.bin', 'build', '.dart_tool', '.venv', 'venv', '__pycache__',
+  'site-packages', '.gradle', 'thumbnails', '.thumbnails', 'cache', 'temp', 'tmp',
+};
+
+/// (path, size, modified ms) of candidate files under [roots]; runs on a
+/// background isolate. Code projects (a folder with .git) are skipped.
+List<(String, int, int)> _walk(List<String> roots) {
+  final out = <(String, int, int)>[];
+  void walk(Directory d, int depth) {
+    if (depth > 8) return;
+    List<FileSystemEntity> list;
+    try {
+      list = d.listSync(followLinks: false);
+    } catch (_) {
+      return;
+    }
+    if (list.any((e) => e is Directory && p.basename(e.path) == '.git')) return;
+    for (final e in list) {
+      final name = p.basename(e.path);
+      if (name.startsWith('.') || name.startsWith('~')) continue;
+      if (e is Directory) {
+        if (!_skip.contains(name.toLowerCase())) walk(e, depth + 1);
+      } else if (e is File) {
+        final ext = p.extension(name).toLowerCase().replaceFirst('.', '');
+        if (!Library.exts.contains(ext)) continue;
+        try {
+          final st = e.statSync();
+          if (st.size < 2000 || st.size > Library.maxBytes) continue;
+          out.add((e.path, st.size, st.modified.millisecondsSinceEpoch));
+        } catch (_) {}
+      }
+    }
+  }
+
+  for (final r in roots) {
+    walk(Directory(r), 0);
+  }
+  return out;
 }
