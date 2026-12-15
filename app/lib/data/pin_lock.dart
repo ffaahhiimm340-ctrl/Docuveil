@@ -134,6 +134,9 @@ class PinLock {
 
   static void lock() => unlocked = false;
 
+  /// Wrong PINs in a row since the last right one.
+  static int get wrongTries => (_record?['wrong'] as int?) ?? 0;
+
   /// Forget the PIN on this device (part of erasing the vault).
   static Future<void> erase() async {
     await store.write(_recordKey, '');

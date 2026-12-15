@@ -9,6 +9,8 @@ import 'package:workmanager/workmanager.dart';
 
 import 'auto_intake.dart';
 import 'folder_activity.dart';
+import 'library.dart';
+import 'profile.dart';
 import 'pin_lock.dart';
 import 'reminders.dart';
 import 'sync_service.dart';
@@ -119,6 +121,11 @@ class AndroidBackground {
         await FolderActivity.load();
         await AutoIntake.load();
         if (AutoIntake.enabled && StorageAccess.granted) await AutoIntake.scanNow();
+      });
+      await _step('sorted documents', () async {
+        await Profile.load();
+        await Library.load();
+        if (StorageAccess.granted) await Library.scan(limit: 25, pause: const Duration(milliseconds: 300));
       });
       await _step('watched files', () async {
         if (Watcher.supported) await Watcher.checkNow();

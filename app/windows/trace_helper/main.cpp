@@ -51,6 +51,7 @@ enum : USHORT { kCreate = 12, kClose = 14, kWrite = 16, kDeletePath = 26, kRenam
 struct Root {
   std::wstring device;  // \device\harddiskvolume3\users\me\downloads (lower case)
   std::wstring dos;     // C:\Users\me\Downloads
+  bool file = false;    // one guarded file (and its -journal, -wal ...)
 };
 
 struct OpenEntry {
@@ -118,11 +119,17 @@ static std::wstring ProgramOf(DWORD pid) {
 }
 
 // \Device\HarddiskVolume3\Users\... -> C:\Users\... when under a watched root.
-static bool UnderRoot(const std::wstring& devicePath, std::wstring* dosPath) {
+// Docuveil's own process (line 1 of the config).
+static DWORD g_parent = 0;
+
+static bool UnderRoot(const std::wstring& devicePath, std::wstring* dosPath, DWORD pid) {
   std::wstring low = Lower(devicePath);
   for (const auto& r : g_roots) {
-    if (low.size() > r.device.size() && low.compare(0, r.device.size(), r.device) == 0 &&
-        low[r.device.size()] == L'\\') {
+    if (low.size() >= r.device.size() && low.compare(0, r.device.size(), r.device) == 0 &&
+        (r.file ? (low.size() == r.device.size() || low[r.device.size()] == L'-')
+                : (low.size() > r.device.size() && low[r.device.size()] == L'\\'))) {
+      // Docuveil using its own vault is not news; anyone else is.
+      if (r.file && pid == g_parent) return false;
       *dosPath = r.dos + devicePath.substr(r.device.size());
       return true;
     }
@@ -174,15 +181,17 @@ static void WINAPI OnEvent(PEVENT_RECORD ev) {
       id != kCreateNewFile)
     return;
   const DWORD pid = ev->EventHeader.ProcessId;
+  if (pid == GetCurrentProcessId()) return;  // our own output files
   const ULONGLONG t = UnixMs(ev->EventHeader.TimeStamp.QuadPart);
   std::lock_guard<std::mutex> lock(g_lock);
 
   if (id == kCreate || id == kCreateNewFile) {
     std::wstring name, dos;
-    if (!PropString(ev, L"FileName", &name) || !UnderRoot(name, &dos)) return;
+    if (!PropString(ev, L"FileName", &name) || !UnderRoot(name, &dos, pid)) return;
     ULONGLONG options = 0;
     PropNumber(ev, L"CreateOptions", &options);
     if (options & 0x1) return;  // FILE_DIRECTORY_FILE: a folder listing, not a file
+    ProgramOf(pid);  // name it now, while it runs (it may have ended by the close)
     if (id == kCreateNewFile) {
       Emit(t, pid, "created", dos);
       return;
@@ -207,7 +216,7 @@ static void WINAPI OnEvent(PEVENT_RECORD ev) {
     g_open.erase(it);
   } else {
     std::wstring name, dos;
-    if (!PropString(ev, L"FilePath", &name) || !UnderRoot(name, &dos)) return;
+    if (!PropString(ev, L"FilePath", &name) || !UnderRoot(name, &dos, pid)) return;
     Emit(t, pid, id == kDeletePath ? "deleted" : "renamed", dos);
   }
 }
@@ -242,15 +251,19 @@ static DWORD LoadConfig() {
   std::vector<Root> roots;
   for (size_t i = 1; i < lines.size(); i++) {
     std::wstring dos = lines[i];
+    // "=C:\...\vault.db": one file Docuveil guards (its failsafe).
+    bool file = !dos.empty() && dos[0] == L'=';
+    if (file) dos = dos.substr(1);
     while (!dos.empty() && dos.back() == L'\\') dos.pop_back();
     if (dos.size() < 3 || dos[1] != L':') continue;
     wchar_t target[MAX_PATH];
     std::wstring drive = dos.substr(0, 2);
     if (!QueryDosDeviceW(drive.c_str(), target, MAX_PATH)) continue;
-    roots.push_back(Root{Lower(std::wstring(target) + dos.substr(2)), dos});
+    roots.push_back(Root{Lower(std::wstring(target) + dos.substr(2)), dos, file});
   }
   std::lock_guard<std::mutex> lock(g_lock);
   g_roots = roots;
+  g_parent = pid;
   return pid;
 }
 

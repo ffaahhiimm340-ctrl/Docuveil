@@ -287,6 +287,15 @@ class Vault {
   /// background job before it closes its own connection).
   static void detach() => _store = null;
 
+  /// Failsafe: close the database and forget the decrypted papers and the
+  /// key (it lives in the store's cipher). [reopen] opens it again.
+  static Future<void> seal() async {
+    final s = _store;
+    _store = null;
+    docs.value = const [];
+    if (s is SqliteVaultStore) await s.close();
+  }
+
   /// Delete everything on this device: papers, settings, PIN and device link.
   static Future<void> eraseAll() async {
     await _store?.clear();

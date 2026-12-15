@@ -44,6 +44,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Failsafe: is a debugger attached; block other apps from capturing
+        // or recording Docuveil's screen.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "docuveil/guard")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "debugger" -> result.success(android.os.Debug.isDebuggerConnected())
+                    "secureScreen" -> {
+                        val on = call.argument<Boolean>("on") ?: true
+                        runOnUiThread {
+                            if (on) {
+                                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                            } else {
+                                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                            }
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // "Usage access": which app was on screen when, so Folder activity
         // can name the likely app behind a file change. Android never tells
         // an app which other app opened a file.

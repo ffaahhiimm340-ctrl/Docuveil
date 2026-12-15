@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/lockdown.dart';
 import '../../data/pin_lock.dart';
 import '../../data/profile.dart';
 import '../../theme/app_colors.dart';
@@ -21,6 +22,23 @@ class UnlockScreen extends StatefulWidget {
 class _UnlockScreenState extends State<UnlockScreen> {
   int _round = 0; // changing the pad's key clears it
   String? _error;
+  bool _resuming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Lockdown.active.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    Lockdown.active.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _entered(String pin) async {
     if (!PinLock.isSet) {
@@ -31,9 +49,25 @@ class _UnlockScreenState extends State<UnlockScreen> {
     final r = await PinLock.tryPin(pin);
     if (!mounted) return;
     if (r == UnlockResult.ok) {
+      if (Lockdown.active.value) {
+        setState(() => _resuming = true);
+        try {
+          await Lockdown.release();
+        } catch (_) {
+          // Stays locked; the box above says why.
+          if (mounted) setState(() => _resuming = false);
+          return;
+        }
+        if (!mounted) return;
+      }
       context.go('/');
       return;
     }
+    // Failsafe: someone is guessing the PIN.
+    if (PinLock.wrongTries >= PinLock.freeTries && !Lockdown.active.value) {
+      await Lockdown.trigger('The PIN was entered wrong ${PinLock.wrongTries} times in a row.');
+    }
+    if (!mounted) return;
     final wait = PinLock.waitSeconds();
     setState(() {
       _round++;
@@ -74,6 +108,38 @@ class _UnlockScreenState extends State<UnlockScreen> {
                   style: AppText.sub,
                 ),
                 const SizedBox(height: 22),
+                if (Lockdown.active.value) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.badTint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.bad),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Icon(Icons.gpp_maybe_rounded, color: AppColors.bad),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text('Docuveil locked itself', style: AppText.bodyBold)),
+                        ]),
+                        const SizedBox(height: 6),
+                        Text(Lockdown.reason, style: AppText.body),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Your vault is closed and sync, automatic checks and scanning are paused. Nothing was deleted. Enter your PIN to open it and resume.',
+                          style: AppText.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_resuming) ...[
+                  Text('Opening your vault...', textAlign: TextAlign.center, style: AppText.small),
+                  const SizedBox(height: 8),
+                ],
                 if (_error != null) ...[
                   Text(
                     _error!,

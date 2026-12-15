@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'auto_intake.dart';
 import 'folder_events.dart';
+import 'lockdown.dart';
 import 'vault.dart';
 
 /// One use of one file by one program.
@@ -322,7 +323,9 @@ Start-ScheduledTask -TaskName ${_ps(_task)}
   }
 
   static Future<void> _writeConfig(Directory dir) async {
-    await File(p.join(dir.path, 'trace-config.txt')).writeAsString(['$pid', ...folders()].join('\r\n'));
+    // "=file": the vault's own files, guarded by the failsafe.
+    final guard = [for (final g in Lockdown.guardedFiles()) '=$g'];
+    await File(p.join(dir.path, 'trace-config.txt')).writeAsString(['$pid', ...folders(), ...guard].join('\r\n'));
   }
 
   static Future<void> _startHelper() async {
@@ -405,6 +408,11 @@ Start-ScheduledTask -TaskName ${_ps(_task)}
         ];
         problem.value = null;
       } catch (_) {}
+    }
+    // The vault's files go to the failsafe, not to the activity log.
+    for (final u in added.where((u) => Lockdown.isGuarded(u.path)).toList()) {
+      Lockdown.vaultTouched(u.app, u.action);
+      added.remove(u);
     }
     if (added.isNotEmpty) add(added);
     await _saveLog();

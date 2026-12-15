@@ -123,6 +123,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               sub: 'An encrypted file and a recovery code',
             ),
             link(
+              Icons.folder_copy_outlined,
+              'Sorted documents',
+              '/library',
+              sub: 'Aadhaar, PAN, QR codes and more from your folders',
+            ),
+            link(
+              Icons.gpp_good_outlined,
+              'Failsafe',
+              '/settings/failsafe',
+              sub: 'Locks everything if something reaches for your papers',
+            ),
+            link(
               Icons.query_stats_rounded,
               'Folder activity',
               '/activity',
